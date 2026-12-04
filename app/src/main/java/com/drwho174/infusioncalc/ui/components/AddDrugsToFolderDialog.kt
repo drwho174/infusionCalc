@@ -55,7 +55,7 @@ internal fun AddDrugsToFolderDialog(
                                     checked = checked,
                                     onCheckedChange = { selected[Folder.TCI_ITEM_ID] = it },
                                 )
-                                Text(stringResource(R.string.tci_title))
+                                Text(stringResource(R.string.tci_folder_item))
                             }
                         }
                     }

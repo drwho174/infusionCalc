@@ -194,6 +194,10 @@ class CatalogViewModelTest {
                     .any { it.id == Folder.TCI_ITEM_ID },
             )
 
+            viewModel.onRemoveTciFromFolder("f1")
+            advanceUntilIdle()
+            assertFalse(viewModel.state.value.tciInSelectedFolder)
+
             job.cancel()
         }
 }

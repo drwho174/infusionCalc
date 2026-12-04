@@ -99,6 +99,19 @@ class CatalogViewModel(
         viewModelScope.launch { folderRepository.addDrugsToFolder(folderId, drugIds) }
     }
 
+    fun onRemoveDrugFromFolder(
+        folderId: String,
+        drugId: String,
+    ) {
+        viewModelScope.launch { folderRepository.removeDrugFromFolder(folderId, drugId) }
+    }
+
+    fun onRemoveTciFromFolder(folderId: String) {
+        viewModelScope.launch {
+            folderRepository.removeSpecialItem(folderId, Folder.TCI_ITEM_ID)
+        }
+    }
+
     fun onAddTciToFolder(folderId: String) {
         viewModelScope.launch {
             folderRepository.addSpecialItem(folderId, Folder.TCI_ITEM_ID)

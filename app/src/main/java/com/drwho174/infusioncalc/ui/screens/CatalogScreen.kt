@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -127,6 +128,12 @@ fun CatalogScreen(
                 onOpenTci = onOpenTci,
                 onAddDrug = onAddDrug,
                 onAddToFolder = { showAddDrugsDialog = true },
+                onRemoveDrug = { drugId ->
+                    state.selectedFolderId?.let { viewModel.onRemoveDrugFromFolder(it, drugId) }
+                },
+                onRemoveTci = {
+                    state.selectedFolderId?.let(viewModel::onRemoveTciFromFolder)
+                },
             )
         }
     }
@@ -285,12 +292,15 @@ private fun FolderChip(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun CatalogBody(
     state: CatalogUiState,
     onOpenDrug: (String) -> Unit,
     onOpenTci: () -> Unit,
     onAddDrug: () -> Unit,
     onAddToFolder: () -> Unit,
+    onRemoveDrug: (String) -> Unit,
+    onRemoveTci: () -> Unit,
 ) {
     val currentFolder = state.selectedFolderId?.let { id -> state.folders.firstOrNull { it.id == id } }
     val folderSelected = currentFolder != null
@@ -303,12 +313,19 @@ private fun CatalogBody(
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             if (showTci) {
                 item(key = "tci_entry") {
-                    TciCatalogItem(onOpen = onOpenTci)
+                    TciCatalogItem(
+                        onOpen = onOpenTci,
+                        onRemove = if (folderSelected) onRemoveTci else null,
+                    )
                     HorizontalDivider()
                 }
             }
             items(state.filtered, key = { it.id }) { drug ->
-                DrugListItem(drug = drug, onOpen = { onOpenDrug(drug.id) })
+                DrugListItem(
+                    drug = drug,
+                    onOpen = { onOpenDrug(drug.id) },
+                    onRemove = if (folderSelected) ({ onRemoveDrug(drug.id) }) else null,
+                )
                 HorizontalDivider()
             }
             if (folderSelected) {
@@ -327,19 +344,22 @@ private fun tciMatchesQuery(query: String): Boolean {
 }
 
 @Composable
-private fun TciCatalogItem(onOpen: () -> Unit) {
+private fun TciCatalogItem(
+    onOpen: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.tci_title),
+            text = stringResource(R.string.tci_folder_item),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(vertical = 14.dp),
         )
         Text(
             text = stringResource(R.string.tci_badge),
@@ -352,6 +372,14 @@ private fun TciCatalogItem(onOpen: () -> Unit) {
                         shape = MaterialTheme.shapes.small,
                     ).padding(horizontal = 8.dp, vertical = 2.dp),
         )
+        onRemove?.let { remove ->
+            IconButton(onClick = remove) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.remove_from_folder),
+                )
+            }
+        }
     }
 }
 
@@ -510,14 +538,28 @@ private fun DeleteFolderConfirm(
 private fun DrugListItem(
     drug: Drug,
     onOpen: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
-    Text(
-        text = drug.localizedName(isEnglishUi()),
-        style = MaterialTheme.typography.titleMedium,
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
+                .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = drug.localizedName(isEnglishUi()),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+        )
+        onRemove?.let { remove ->
+            IconButton(onClick = remove) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.remove_from_folder),
+                )
+            }
+        }
+    }
 }

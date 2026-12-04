@@ -59,6 +59,18 @@ abstract class FolderDao {
     @Query("SELECT folderId FROM drug_folders WHERE drugId = :drugId")
     abstract suspend fun folderIds(drugId: String): List<String>
 
+    @Query("DELETE FROM drug_folders WHERE drugId = :drugId AND folderId = :folderId")
+    abstract suspend fun removeDrugFromFolder(
+        drugId: String,
+        folderId: String,
+    )
+
+    @Query("DELETE FROM folder_special_items WHERE folderId = :folderId AND itemId = :itemId")
+    abstract suspend fun removeSpecialItem(
+        folderId: String,
+        itemId: String,
+    )
+
     @Query("DELETE FROM drug_folders WHERE drugId = :drugId")
     abstract suspend fun clearDrugFolders(drugId: String)
 

@@ -88,6 +88,20 @@ class RoomFolderRepository(
             dao.deleteFolder(id)
         }
 
+    override suspend fun removeDrugFromFolder(
+        folderId: String,
+        drugId: String,
+    ) = withContext(Dispatchers.IO) {
+        dao.removeDrugFromFolder(drugId, folderId)
+    }
+
+    override suspend fun removeSpecialItem(
+        folderId: String,
+        itemId: String,
+    ) = withContext(Dispatchers.IO) {
+        dao.removeSpecialItem(folderId, itemId)
+    }
+
     override suspend fun setDrugFolders(
         drugId: String,
         folderIds: Set<String>,

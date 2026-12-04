@@ -9,6 +9,8 @@
     <string name="loading">Загрузка…</string>
     <string name="settings">Настройки</string>
     <string name="add">Добавить</string>
+    <string name="tci_folder_item">Пропофол TCI</string>
+    <string name="remove_from_folder">Удалить из папки</string>
     <string name="add_drug">Добавить препарат</string>
     <string name="offline_note">Работает офлайн. Данные остаются на устройстве.</string>
 
@@ -255,4 +257,3 @@
     <string name="tci_models_action">Справка по моделям</string>
     <string name="add_short">Добавить</string>
 </resources>
-

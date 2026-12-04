@@ -36,6 +36,16 @@ interface FolderRepository {
 
     suspend fun delete(id: String)
 
+    suspend fun removeDrugFromFolder(
+        folderId: String,
+        drugId: String,
+    )
+
+    suspend fun removeSpecialItem(
+        folderId: String,
+        itemId: String,
+    )
+
     suspend fun setDrugFolders(
         drugId: String,
         folderIds: Set<String>,

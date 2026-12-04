@@ -78,6 +78,26 @@ class FakeFolderRepository(
         memberships.value = memberships.value.mapValues { (_, ids) -> ids - id }
     }
 
+    override suspend fun removeDrugFromFolder(
+        folderId: String,
+        drugId: String,
+    ) {
+        memberships.value =
+            memberships.value.mapValues { (id, ids) ->
+                if (id == drugId) ids - folderId else ids
+            }
+    }
+
+    override suspend fun removeSpecialItem(
+        folderId: String,
+        itemId: String,
+    ) {
+        specialItems.value =
+            specialItems.value.mapValues { (id, ids) ->
+                if (id == itemId) ids - folderId else ids
+            }
+    }
+
     override suspend fun setDrugFolders(
         drugId: String,
         folderIds: Set<String>,

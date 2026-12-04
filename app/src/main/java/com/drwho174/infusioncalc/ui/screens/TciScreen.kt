@@ -213,9 +213,10 @@ fun TciScreen(
         }
     }
 
+    // Вес подтягивается со стартового экрана и не считается введёнными данными:
+    // смена модели/режима при пустых остальных полях не должна спрашивать подтверждение.
     val hasInput =
-        form.weightText.isNotBlank() ||
-            form.targetText.isNotBlank() ||
+        form.targetText.isNotBlank() ||
             form.heightText.isNotBlank() ||
             form.ageText.isNotBlank()
 
