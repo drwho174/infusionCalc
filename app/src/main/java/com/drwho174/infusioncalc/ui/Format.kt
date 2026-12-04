@@ -21,8 +21,11 @@ fun normalizeDecimalInput(raw: String): String {
     for (ch in raw) {
         when {
             ch.isDigit() -> sb.append(ch)
-            (ch == '.' || ch == ',') && !separator && sb.isNotEmpty() -> {
+            (ch == '.' || ch == ',') && !separator -> {
                 separator = true
+                // Разделитель в начале строки (например, ".5") не должен терять
+                // десятичную часть: добавляем ведущий ноль.
+                if (sb.isEmpty()) sb.append('0')
                 sb.append('.')
             }
         }

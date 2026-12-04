@@ -46,4 +46,13 @@ class FormatTest {
         assertEquals("70", normalizeDecimalInput("70"))
         assertEquals("", normalizeDecimalInput("abc"))
     }
+
+    @Test
+    fun `normalize decimal input keeps leading separator`() {
+        assertEquals("0.5", normalizeDecimalInput(".5"))
+        assertEquals("0.5", normalizeDecimalInput(",5"))
+        assertEquals("0.", normalizeDecimalInput("."))
+        assertEquals("0.", normalizeDecimalInput(","))
+        assertEquals("0.25", normalizeDecimalInput(".2.5"))
+    }
 }
