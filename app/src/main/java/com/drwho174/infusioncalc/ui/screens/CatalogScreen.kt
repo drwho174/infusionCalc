@@ -357,7 +357,7 @@ private fun TciCatalogItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.tci_folder_item),
+            text = stringResource(R.string.tci_title),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f).padding(vertical = 14.dp),
         )

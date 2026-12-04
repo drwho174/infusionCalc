@@ -32,6 +32,7 @@ class AddDrugsToFolderDialogTest {
             }
         }
 
-        composeRule.onNodeWithText("Propofol TCI").assertIsDisplayed()
+        composeRule.onNodeWithText("Propofol").assertIsDisplayed()
+        composeRule.onNodeWithText("TCI").assertIsDisplayed()
     }
 }

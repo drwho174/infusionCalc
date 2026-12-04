@@ -1,14 +1,17 @@
 package com.drwho174.infusioncalc.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +28,7 @@ import com.drwho174.infusioncalc.ui.isEnglishUi
 
 /** Диалог добавления препаратов в папку: checkbox-список ещё не добавленных. */
 @Composable
+@Suppress("LongMethod")
 internal fun AddDrugsToFolderDialog(
     folderName: String,
     drugs: List<Drug>,
@@ -55,7 +59,19 @@ internal fun AddDrugsToFolderDialog(
                                     checked = checked,
                                     onCheckedChange = { selected[Folder.TCI_ITEM_ID] = it },
                                 )
-                                Text(stringResource(R.string.tci_folder_item))
+                                Text(stringResource(R.string.tci_title))
+                                Text(
+                                    text = stringResource(R.string.tci_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier =
+                                        Modifier
+                                            .padding(start = 6.dp)
+                                            .background(
+                                                color = MaterialTheme.colorScheme.errorContainer,
+                                                shape = MaterialTheme.shapes.small,
+                                            ).padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
                             }
                         }
                     }
