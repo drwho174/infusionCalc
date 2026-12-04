@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.drwho174.infusioncalc.data.local
 
 import com.drwho174.infusioncalc.domain.model.ConcentrationMode
@@ -121,7 +123,10 @@ fun ConcentrationPreset.toEntity(): ConcentrationPresetEntity =
         label = label,
     )
 
-fun List<FolderEntity>.toDomain(): List<Folder> = map { Folder(id = it.id, name = it.name) }
+fun List<FolderEntity>.toDomain(): List<Folder> = map { Folder(id = it.id, name = it.name, sortOrder = it.sortOrder) }
 
 fun List<DrugFolderEntity>.toMembershipMap(): Map<String, Set<String>> =
     groupBy { it.drugId }.mapValues { (_, rows) -> rows.map { it.folderId }.toSet() }
+
+fun List<FolderSpecialItemEntity>.toSpecialMembershipMap(): Map<String, Set<String>> =
+    groupBy { it.itemId }.mapValues { (_, rows) -> rows.map { it.folderId }.toSet() }

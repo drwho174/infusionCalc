@@ -49,6 +49,7 @@ object TciNotificationActions {
             val model = TciNotificationBus.model ?: return
             when (action) {
                 ACTION_PAUSE -> pause(context, model)
+                ACTION_RESUME -> resume(context, model)
                 ACTION_CONFIRM -> confirm(context, model)
             }
         }
@@ -72,7 +73,7 @@ object TciNotificationActions {
      * паузы, затем повторяем логику экрана: для ручного режима держим скорость,
      * для автоматического — пересчитываем программу от текущей концентрации.
      */
-    @Suppress("ReturnCount")
+    @Suppress("ReturnCount", "LongMethod")
     private suspend fun resume(
         context: Context,
         model: TciNotificationModel,
@@ -80,7 +81,11 @@ object TciNotificationActions {
         if (model.session.status != TciSessionStatus.PAUSED) return
         val now = System.currentTimeMillis()
         val elapsed = model.session.elapsedSeconds(now)
-        val state = model.pauseCurve?.lastStepAt(elapsed)?.state ?: return
+        val state =
+            model.pauseCurve?.lastStepAt(elapsed)?.state
+                ?: model.pauseCurve?.lastOrNull()?.state
+                ?: model.curve.lastStepAt(elapsed)?.state
+                ?: return
         val resumed = model.session.resume()
         val base = model.copy(session = resumed, pauseCurve = null)
         val rate = resumed.manualRateMlPerHour

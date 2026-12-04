@@ -3,8 +3,10 @@ package com.drwho174.infusioncalc.data
 import com.drwho174.infusioncalc.data.local.DrugFolderEntity
 import com.drwho174.infusioncalc.data.local.FolderDao
 import com.drwho174.infusioncalc.data.local.FolderEntity
+import com.drwho174.infusioncalc.data.local.FolderSpecialItemEntity
 import com.drwho174.infusioncalc.data.local.toDomain
 import com.drwho174.infusioncalc.data.local.toMembershipMap
+import com.drwho174.infusioncalc.data.local.toSpecialMembershipMap
 import com.drwho174.infusioncalc.domain.model.Folder
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
 import kotlinx.coroutines.Dispatchers
@@ -15,12 +17,25 @@ import java.util.UUID
 
 private typealias MembershipMap = Map<String, Set<String>>
 
+@Suppress("TooManyFunctions")
 class RoomFolderRepository(
     private val dao: FolderDao,
 ) : FolderRepository {
     override fun observeFolders(): Flow<List<Folder>> = dao.observeFolders().map { it.toDomain() }
 
     override fun observeMemberships(): Flow<MembershipMap> = dao.observeMemberships().map { it.toMembershipMap() }
+
+    override fun observeSpecialItems(): Flow<MembershipMap> =
+        dao
+            .observeSpecialItems()
+            .map { it.toSpecialMembershipMap() }
+
+    override suspend fun addSpecialItem(
+        folderId: String,
+        itemId: String,
+    ) = withContext(Dispatchers.IO) {
+        dao.insertSpecialItem(FolderSpecialItemEntity(folderId = folderId, itemId = itemId))
+    }
 
     override suspend fun folderIdsForDrug(drugId: String): Set<String> =
         withContext(Dispatchers.IO) {
@@ -41,6 +56,7 @@ class RoomFolderRepository(
                     name = folder.name,
                     nameLower = normalized,
                     createdAt = System.currentTimeMillis(),
+                    sortOrder = dao.maxSortOrder() + 1,
                 ),
             )
             folder
@@ -59,6 +75,13 @@ class RoomFolderRepository(
             dao.renameFolder(id, trimmed, normalized)
             true
         }
+
+    override suspend fun move(
+        id: String,
+        delta: Int,
+    ) = withContext(Dispatchers.IO) {
+        dao.moveFolder(id, delta)
+    }
 
     override suspend fun delete(id: String) =
         withContext(Dispatchers.IO) {

@@ -12,12 +12,23 @@ class FakeFolderRepository(
 ) : FolderRepository {
     private val folders = MutableStateFlow(initial)
     private val memberships = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    private val specialItems = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
     override fun observeFolders(): Flow<List<Folder>> = folders
 
     override fun observeMemberships(): Flow<Map<String, Set<String>>> = memberships
 
     override suspend fun folderIdsForDrug(drugId: String): Set<String> = memberships.value[drugId].orEmpty()
+
+    override fun observeSpecialItems(): Flow<Map<String, Set<String>>> = specialItems
+
+    override suspend fun addSpecialItem(
+        folderId: String,
+        itemId: String,
+    ) {
+        specialItems.value =
+            specialItems.value + (itemId to (specialItems.value[itemId].orEmpty() + folderId))
+    }
 
     override suspend fun create(name: String): Folder? {
         val trimmed = name.trim()
@@ -45,6 +56,21 @@ class FakeFolderRepository(
         if (!valid) return false
         folders.value = folders.value.map { if (it.id == id) it.copy(name = trimmed) else it }
         return true
+    }
+
+    override suspend fun move(
+        id: String,
+        delta: Int,
+    ) {
+        val ordered = folders.value
+        val from = ordered.indexOfFirst { it.id == id }
+        if (from < 0) return
+        val to = (from + delta).coerceIn(0, ordered.lastIndex)
+        if (from == to) return
+        folders.value =
+            ordered.toMutableList().apply {
+                add(to, removeAt(from))
+            }
     }
 
     override suspend fun delete(id: String) {

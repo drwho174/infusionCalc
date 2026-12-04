@@ -313,13 +313,17 @@ class TciViewModel(
 
     // ------------------------------------------------------------------ ввод формы
 
-    private fun update(transform: (TciForm) -> TciForm) {
+    private fun update(
+        showValidation: Boolean = true,
+        transform: (TciForm) -> TciForm,
+    ) {
         if (restoring || session.isActive) return
         val base = buildTciState(transform(_state.value.form))
         _state.value =
             base.copy(
                 disclaimerHidden = _state.value.disclaimerHidden,
                 preferencesLoaded = _state.value.preferencesLoaded,
+                validationHidden = !showValidation,
             )
     }
 
@@ -338,7 +342,7 @@ class TciViewModel(
     /** Смена модели очищает зависящие от модели поля и сбрасывает расчёт (FR-TCI-MDL-04). */
     fun changeModel(model: TciModel) {
         if (model == _state.value.form.model) return
-        update {
+        update(showValidation = false) {
             it.copy(
                 model = model,
                 heightText = "",
@@ -350,7 +354,7 @@ class TciViewModel(
     /** Смена режима сбрасывает расчёт (FR-TCI-TGT-03). */
     fun changeMode(mode: TargetMode) {
         if (mode == _state.value.form.mode) return
-        update { it.copy(mode = mode) }
+        update(showValidation = false) { it.copy(mode = mode) }
     }
 
     // ------------------------------------------------------------------ служебное
@@ -382,6 +386,15 @@ class TciViewModel(
         seenNotificationRevision = TciNotificationBus.revision
 
         if (snapshot == null) {
+            // Сессия могла быть остановлена из уведомления: в памяти остался
+            // активный TciSession, из-за чего поля продолжали игнорировать ввод.
+            session = TciSession()
+            pauseCurve = null
+            manualCurve = null
+            activeTarget = null
+            planStartSeconds = 0
+            planStartState = null
+            lastSavedBucket = -1
             val form =
                 TciForm(
                     bolusRateText = (storedBolusRate ?: DEFAULT_BOLUS_RATE).toPlainString(),

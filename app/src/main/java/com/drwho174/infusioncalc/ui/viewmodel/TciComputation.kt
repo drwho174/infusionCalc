@@ -113,6 +113,8 @@ data class TciUiState(
     val disclaimerHidden: Boolean = false,
     /** Настройки TCI прочитаны из DataStore: до этого дисклеймер не показываем. */
     val preferencesLoaded: Boolean = false,
+    /** После смены модели/режима не показываем ошибки незаполненных полей. */
+    val validationHidden: Boolean = false,
 ) {
     val isReady: Boolean get() = computed != null && blocking == null
 

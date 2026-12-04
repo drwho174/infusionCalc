@@ -195,9 +195,13 @@ fun CatalogScreen(
         AddDrugsToFolderDialog(
             folderName = selectedFolder.name,
             drugs = state.availableForFolder,
+            tciAvailable = !state.tciInSelectedFolder,
             onDismiss = { showAddDrugsDialog = false },
-            onConfirm = { drugIds ->
-                viewModel.onAddDrugsToFolder(selectedFolder.id, drugIds)
+            onConfirm = { itemIds ->
+                viewModel.onAddDrugsToFolder(selectedFolder.id, itemIds - Folder.TCI_ITEM_ID)
+                if (Folder.TCI_ITEM_ID in itemIds) {
+                    viewModel.onAddTciToFolder(selectedFolder.id)
+                }
                 showAddDrugsDialog = false
             },
         )
@@ -290,7 +294,9 @@ private fun CatalogBody(
 ) {
     val currentFolder = state.selectedFolderId?.let { id -> state.folders.firstOrNull { it.id == id } }
     val folderSelected = currentFolder != null
-    val showTci = state.selectedFolderId == null && tciMatchesQuery(state.query)
+    val showTci =
+        tciMatchesQuery(state.query) &&
+            (state.selectedFolderId == null || state.tciInSelectedFolder)
     if (state.filtered.isEmpty() && !folderSelected && !showTci) {
         EmptyCatalogState(onAddDrug = onAddDrug)
     } else {

@@ -27,6 +27,13 @@ class FolderSettingsViewModel(
         viewModelScope.launch { repository.rename(folderId, name) }
     }
 
+    fun move(
+        folderId: String,
+        delta: Int,
+    ) {
+        viewModelScope.launch { repository.move(folderId, delta) }
+    }
+
     fun delete(folderId: String) {
         viewModelScope.launch { repository.delete(folderId) }
     }

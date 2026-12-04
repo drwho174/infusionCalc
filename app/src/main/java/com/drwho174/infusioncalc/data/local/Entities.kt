@@ -1,5 +1,6 @@
 package com.drwho174.infusioncalc.data.local
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -88,6 +89,27 @@ data class FolderEntity(
     /** Нижний регистр для регистронезависимой уникальности (SQLite NOCASE не сворачивает кириллицу). */
     val nameLower: String,
     val createdAt: Long,
+    @ColumnInfo(defaultValue = "0")
+    val sortOrder: Int = 0,
+)
+
+/** Специальные элементы папок, не являющиеся карточками препаратов (например, TCI). */
+@Entity(
+    tableName = "folder_special_items",
+    primaryKeys = ["folderId", "itemId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = FolderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["folderId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("folderId")],
+)
+data class FolderSpecialItemEntity(
+    val folderId: String,
+    val itemId: String,
 )
 
 /** Связь «препарат ↔ папка» (многие ко многим). */

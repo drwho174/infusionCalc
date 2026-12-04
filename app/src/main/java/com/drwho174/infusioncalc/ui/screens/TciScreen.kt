@@ -137,7 +137,7 @@ fun TciScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val form = state.form
-    val blocking = state.blocking
+    val blocking = if (state.validationHidden) null else state.blocking
     val computed = state.computed
     val warnings = state.warnings
     val session = state.session
@@ -327,7 +327,7 @@ fun TciScreen(
                     enabled = !active,
                     onThresholdChange = viewModel::onThresholdChange,
                 )
-            } else if (blocking == null) {
+            } else if (blocking == null && !state.validationHidden) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     stringResource(R.string.tci_not_ready),

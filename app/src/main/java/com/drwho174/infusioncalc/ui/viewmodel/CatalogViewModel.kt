@@ -24,6 +24,8 @@ data class CatalogUiState(
     val selectedFolderId: String? = null,
     val query: String = "",
     val weight: BigDecimal? = null,
+    /** TCI-карточка входит в выбранную папку. */
+    val tciInSelectedFolder: Boolean = false,
 )
 
 /** Список препаратов с поиском и папками (null — «Все»). */
@@ -68,8 +70,16 @@ class CatalogViewModel(
             )
         }
 
+    private val stateWithSpecialItems: Flow<CatalogUiState> =
+        combine(baseState, folderRepository.observeSpecialItems()) { current, special ->
+            current.copy(
+                tciInSelectedFolder =
+                    current.selectedFolderId?.let { special[Folder.TCI_ITEM_ID]?.contains(it) } == true,
+            )
+        }
+
     val state: StateFlow<CatalogUiState> =
-        combine(baseState, weightStore.weight) { current, weight ->
+        combine(stateWithSpecialItems, weightStore.weight) { current, weight ->
             current.copy(weight = weight)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), CatalogUiState())
 
@@ -87,6 +97,12 @@ class CatalogViewModel(
     ) {
         if (drugIds.isEmpty()) return
         viewModelScope.launch { folderRepository.addDrugsToFolder(folderId, drugIds) }
+    }
+
+    fun onAddTciToFolder(folderId: String) {
+        viewModelScope.launch {
+            folderRepository.addSpecialItem(folderId, Folder.TCI_ITEM_ID)
+        }
     }
 
     fun onCreateFolder(name: String) {

@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,7 +80,7 @@ fun FolderSettingsScreen(
                 androidx.compose.foundation.layout
                     .PaddingValues(vertical = 8.dp),
         ) {
-            items(folders, key = { it.id }) { folder ->
+            itemsIndexed(folders, key = { _, folder -> folder.id }) { index, folder ->
                 Row(
                     modifier =
                         Modifier
@@ -92,6 +94,24 @@ fun FolderSettingsScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
                     )
+                    IconButton(
+                        onClick = { viewModel.move(folder.id, -1) },
+                        enabled = index > 0,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.move_folder_up),
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.move(folder.id, 1) },
+                        enabled = index < folders.lastIndex,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.move_folder_down),
+                        )
+                    }
                     IconButton(onClick = { editingFolder = folder }) {
                         Icon(
                             imageVector = Icons.Filled.Edit,

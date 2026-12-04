@@ -36,6 +36,8 @@
     <string name="folder_all">All</string>
     <string name="new_folder">New folder</string>
     <string name="folder_settings">Folder settings</string>
+    <string name="move_folder_up">Move up</string>
+    <string name="move_folder_down">Move down</string>
     <string name="rename_folder">Rename folder</string>
     <string name="folders_empty">No folders yet</string>
     <string name="exit_title">Exit the app?</string>
@@ -125,7 +127,7 @@
     <string name="about_title">About</string>
     <string name="about_description">A calculator for infusion rate from a target concentration and for the reverse dose calculation. A reference tool; it does not replace a physician order and verification.</string>
     <string name="author_name">Filipp Gladkikh</string>
-    <string name="author_email">filipphome@mail.ru</string>
+    <string name="author_email">drwho174@gmail.com</string>
     <string name="author_telegram">drwho174</string>
     <string name="author_email_label">email:</string>
     <string name="author_telegram_label">Telegram</string>
@@ -253,27 +255,4 @@
     <string name="tci_models_action">Model reference</string>
     <string name="add_short">Add</string>
 </resources>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -170,6 +171,27 @@ class CatalogViewModelTest {
                 listOf("a"),
                 viewModel.state.value.filtered
                     .map { it.id },
+            )
+
+            job.cancel()
+        }
+
+    @Test
+    fun `adds TCI card to selected folder`() =
+        runTest(dispatcher) {
+            val folderRepository = FakeFolderRepository(listOf(Folder(id = "f1", name = "ОРИТ")))
+            val viewModel = CatalogViewModel(FakeDrugRepository(), folderRepository)
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onFolderSelected("f1")
+            viewModel.onAddTciToFolder("f1")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.tciInSelectedFolder)
+            assertFalse(
+                viewModel.state.value.filtered
+                    .any { it.id == Folder.TCI_ITEM_ID },
             )
 
             job.cancel()

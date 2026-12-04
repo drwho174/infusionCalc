@@ -36,6 +36,8 @@
     <string name="folder_all">Все</string>
     <string name="new_folder">Новая папка</string>
     <string name="folder_settings">Настройки папок</string>
+    <string name="move_folder_up">Выше</string>
+    <string name="move_folder_down">Ниже</string>
     <string name="rename_folder">Изменить название</string>
     <string name="folders_empty">Папок пока нет</string>
     <string name="exit_title">Выйти из приложения?</string>
@@ -125,7 +127,7 @@
     <string name="about_title">О программе</string>
     <string name="about_description">Калькулятор скорости инфузии: расчёт скорости по заданной концентрации и обратный расчёт дозы. Справочный инструмент; не заменяет назначение врача и проверку.</string>
     <string name="author_name">Гладких Филипп Андреевич</string>
-    <string name="author_email">filipphome@mail.ru</string>
+    <string name="author_email">drwho174@gmail.com</string>
     <string name="author_telegram">drwho174</string>
     <string name="author_email_label">email:</string>
     <string name="author_telegram_label">Telegram</string>
@@ -253,27 +255,4 @@
     <string name="tci_models_action">Справка по моделям</string>
     <string name="add_short">Добавить</string>
 </resources>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

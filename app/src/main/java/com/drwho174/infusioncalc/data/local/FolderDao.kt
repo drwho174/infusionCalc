@@ -10,11 +10,23 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 @Suppress("TooManyFunctions")
 abstract class FolderDao {
-    @Query("SELECT * FROM folders ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM folders ORDER BY sortOrder, name COLLATE NOCASE")
     abstract fun observeFolders(): Flow<List<FolderEntity>>
 
     @Query("SELECT * FROM drug_folders")
     abstract fun observeMemberships(): Flow<List<DrugFolderEntity>>
+
+    @Query("SELECT * FROM folders ORDER BY sortOrder, name COLLATE NOCASE")
+    abstract suspend fun folders(): List<FolderEntity>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM folders")
+    abstract suspend fun maxSortOrder(): Int
+
+    @Query("UPDATE folders SET sortOrder = :sortOrder WHERE id = :id")
+    abstract suspend fun updateSortOrder(
+        id: String,
+        sortOrder: Int,
+    )
 
     @Query("SELECT COUNT(*) FROM folders WHERE nameLower = :nameLower")
     abstract suspend fun countByName(nameLower: String): Int
@@ -38,6 +50,12 @@ abstract class FolderDao {
     @Query("DELETE FROM folders WHERE id = :id")
     abstract suspend fun deleteFolder(id: String)
 
+    @Query("SELECT * FROM folder_special_items")
+    abstract fun observeSpecialItems(): Flow<List<FolderSpecialItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun insertSpecialItem(item: FolderSpecialItemEntity)
+
     @Query("SELECT folderId FROM drug_folders WHERE drugId = :drugId")
     abstract suspend fun folderIds(drugId: String): List<String>
 
@@ -56,5 +74,25 @@ abstract class FolderDao {
         if (folderIds.isNotEmpty()) {
             insertMemberships(folderIds.map { DrugFolderEntity(drugId = drugId, folderId = it) })
         }
+    }
+
+    /** Меняет местами соседние папки; перед этим нормализует сортировку. */
+    @Suppress("ReturnCount")
+    @Transaction
+    open suspend fun moveFolder(
+        id: String,
+        delta: Int,
+    ) {
+        if (delta == 0) return
+        folders().forEachIndexed { index, folder ->
+            if (folder.sortOrder != index) updateSortOrder(folder.id, index)
+        }
+        val ordered = folders()
+        val from = ordered.indexOfFirst { it.id == id }
+        if (from < 0) return
+        val to = (from + delta).coerceIn(0, ordered.lastIndex)
+        if (from == to) return
+        updateSortOrder(ordered[from].id, to)
+        updateSortOrder(ordered[to].id, from)
     }
 }

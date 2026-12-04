@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -73,38 +74,21 @@ fun AboutScreen(
                 modifier =
                     Modifier
                         .padding(top = 24.dp, bottom = 8.dp)
-                        .size(120.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        .size(140.dp)
+                        .background(colorResource(R.color.about_image_background), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(R.mipmap.ic_launcher_foreground),
                     contentDescription = null,
-                    modifier = Modifier.size(96.dp),
+                    modifier = Modifier.size(112.dp),
                 )
             }
 
             Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-            )
-            Text(
                 text = stringResource(R.string.version, versionName),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.about_description),
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(
-                text = stringResource(R.string.author_name),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp),
             )
             ContactRow(
                 label = stringResource(R.string.author_email_label),
@@ -115,13 +99,6 @@ fun AboutScreen(
                 label = stringResource(R.string.author_telegram_label),
                 value = telegram,
                 onClick = { context.openAuthorTelegram(telegram) },
-            )
-            Text(
-                text = stringResource(R.string.settings_offline),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp),
             )
         }
     }

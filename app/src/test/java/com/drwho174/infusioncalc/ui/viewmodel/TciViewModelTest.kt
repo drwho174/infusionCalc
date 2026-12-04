@@ -3,6 +3,7 @@ package com.drwho174.infusioncalc.ui.viewmodel
 import com.drwho174.infusioncalc.data.session.TciSessionSnapshot
 import com.drwho174.infusioncalc.data.session.TciSessionStore
 import com.drwho174.infusioncalc.domain.WeightStore
+import com.drwho174.infusioncalc.notif.TciNotificationBus
 import com.drwho174.infusioncalc.notif.TciNotificationModel
 import com.drwho174.infusioncalc.notif.TciNotifier
 import kotlinx.coroutines.Dispatchers
@@ -396,5 +397,35 @@ class TciViewModelTest {
 
         assertEquals(form, snapshot.toForm())
         assertEquals(session, snapshot.toSession())
+    }
+
+    @Test
+    fun `switching model does not expose empty field errors`() {
+        val viewModel = TciViewModel(FakeStore(), clock = { 0L }).apply { onWeightChange("70") }
+
+        viewModel.changeModel(com.drwho174.infusioncalc.tci.TciModel.SCHNIDER)
+
+        assertTrue(viewModel.state.value.validationHidden)
+        assertEquals("", viewModel.state.value.form.heightText)
+
+        viewModel.onHeightChange("170")
+
+        assertFalse(viewModel.state.value.validationHidden)
+    }
+
+    @Test
+    fun `notification stop resets the session so inputs work again`() {
+        val store = FakeStore()
+        val viewModel = ready(store, clock = { 0L })
+        viewModel.start()
+        assertTrue(viewModel.state.value.session.isActive)
+
+        store.saved = null
+        TciNotificationBus.revision++
+        viewModel.refresh()
+
+        assertFalse(viewModel.state.value.session.isActive)
+        viewModel.changeModel(com.drwho174.infusioncalc.tci.TciModel.SCHNIDER)
+        assertEquals(com.drwho174.infusioncalc.tci.TciModel.SCHNIDER, viewModel.state.value.form.model)
     }
 }

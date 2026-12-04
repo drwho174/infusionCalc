@@ -5,4 +5,5 @@
     <color name="md_theme_dark_background">#191C1B</color>
     <!-- Фон adaptive launcher-иконки (совпадает с фоном исходного изображения). -->
     <color name="ic_launcher_background">#FBE5A2</color>
+    <color name="about_image_background">#FBE5A2</color>
 </resources>

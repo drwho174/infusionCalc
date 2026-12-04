@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.drwho174.infusioncalc.R
 import com.drwho174.infusioncalc.domain.model.Drug
+import com.drwho174.infusioncalc.domain.model.Folder
 import com.drwho174.infusioncalc.ui.isEnglishUi
 
 /** Диалог добавления препаратов в папку: checkbox-список ещё не добавленных. */
@@ -27,6 +28,7 @@ import com.drwho174.infusioncalc.ui.isEnglishUi
 internal fun AddDrugsToFolderDialog(
     folderName: String,
     drugs: List<Drug>,
+    tciAvailable: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
@@ -35,10 +37,28 @@ internal fun AddDrugsToFolderDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_drugs_to_folder_title, folderName)) },
         text = {
-            if (drugs.isEmpty()) {
+            if (drugs.isEmpty() && !tciAvailable) {
                 Text(stringResource(R.string.folder_all_drugs_added))
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    if (tciAvailable) {
+                        item(key = Folder.TCI_ITEM_ID) {
+                            val checked = selected[Folder.TCI_ITEM_ID] == true
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selected[Folder.TCI_ITEM_ID] = !checked },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { selected[Folder.TCI_ITEM_ID] = it },
+                                )
+                                Text(stringResource(R.string.tci_title))
+                            }
+                        }
+                    }
                     items(drugs, key = { it.id }) { drug ->
                         Row(
                             modifier =
