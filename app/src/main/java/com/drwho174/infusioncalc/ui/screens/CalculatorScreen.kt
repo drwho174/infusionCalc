@@ -236,7 +236,10 @@ private fun CalculatorContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AssistChip(
-                    onClick = { presetDialogOpen = true },
+                    onClick = {
+                        viewModel.clearPresetError()
+                        presetDialogOpen = true
+                    },
                     label = { Text(stringResource(R.string.add_short)) },
                     leadingIcon = {
                         Icon(
@@ -252,6 +255,15 @@ private fun CalculatorContent(
                         label = { Text(item.displayLabel()) },
                     )
                 }
+            }
+
+            if (state.saveError) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.preset_save_error),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
 
             Spacer(Modifier.height(16.dp))
@@ -369,10 +381,13 @@ private fun CalculatorContent(
     if (presetDialogOpen) {
         ConcentrationPresetDialog(
             initial = null,
-            onDismiss = { presetDialogOpen = false },
-            onSave = { amount, unit, volume ->
-                viewModel.addPreset(amount, unit, volume)
+            onDismiss = {
                 presetDialogOpen = false
+                viewModel.clearPresetError()
+            },
+            saveError = state.saveError,
+            onSave = { amount, unit, volume ->
+                viewModel.addPreset(amount, unit, volume) { presetDialogOpen = false }
             },
         )
     }

@@ -35,7 +35,10 @@ fun DrugWithDetails.toDomain(): Drug =
         catalogVersion = drug.catalogVersion,
         updatedAt = drug.updatedAt,
         archived = drug.archived,
-        schemes = schemes.sortedBy { it.schemeOrder }.map { it.toDomain() },
+        schemes =
+            schemes
+                .sortedWith(compareBy<DoseSchemeEntity> { it.schemeOrder }.thenBy { it.id })
+                .map { it.toDomain() },
         presets = presets.map { it.toDomain() },
     )
 

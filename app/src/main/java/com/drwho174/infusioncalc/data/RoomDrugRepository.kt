@@ -24,12 +24,36 @@ class RoomDrugRepository(
 
     override suspend fun save(drug: Drug) =
         withContext(Dispatchers.IO) {
+            validateForSave(drug)
             dao.saveWithDetails(
                 drug = drug.toEntity(),
                 schemes = drug.schemes.map { it.toEntity() },
                 presets = drug.presets.map { it.toEntity() },
             )
         }
+
+    /**
+     * Защищает целостность связи препарата и его схем.
+     * Пустой список схем допустим только с null defaultSchemeId.
+     */
+    private fun validateForSave(drug: Drug) {
+        val schemeIds = drug.schemes.map { it.id }
+        require(schemeIds.size == schemeIds.toSet().size) {
+            "Duplicate scheme id for drug ${drug.id}"
+        }
+        require(drug.schemes.all { it.drugId == drug.id }) {
+            "Scheme drugId does not match drug ${drug.id}"
+        }
+        if (drug.schemes.isEmpty()) {
+            require(drug.defaultSchemeId == null) {
+                "Empty schemes require null defaultSchemeId for drug ${drug.id}"
+            }
+        } else {
+            require(drug.defaultSchemeId in schemeIds) {
+                "defaultSchemeId does not reference a scheme of drug ${drug.id}"
+            }
+        }
+    }
 
     override suspend fun delete(id: String) =
         withContext(Dispatchers.IO) {

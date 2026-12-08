@@ -108,6 +108,8 @@
     <string name="per_hour">per hour</string>
     <string name="dose_range_positive_error">Value must be greater than zero</string>
     <string name="dose_range_order_error">Range start cannot exceed range end</string>
+    <string name="drug_save_error">Could not save the drug. Please try again.</string>
+    <string name="preset_save_error">Could not save the concentration. Please try again.</string>
     <string name="range_from">Range from</string>
     <string name="range_to">to</string>
     <string name="mass">Mass</string>

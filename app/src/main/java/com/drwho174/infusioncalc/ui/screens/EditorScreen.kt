@@ -269,6 +269,14 @@ fun EditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (state.saveError) {
+                Text(
+                    text = stringResource(R.string.drug_save_error),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = { viewModel.save(onSaved) },

@@ -91,6 +91,100 @@ class CalculatorViewModelTest {
         }
 
     @Test
+    fun `failed preset save keeps input and allows retry`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drug())).apply { failSave = true }
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    repository,
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("8")
+            var savedCallback = false
+            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("50")) { savedCallback = true }
+            advanceUntilIdle()
+
+            val failed = viewModel.state.value
+            assertTrue(failed.saveError)
+            assertEquals("8", failed.displayDose)
+            assertEquals("norepinephrine_p1", failed.preset?.id)
+            assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            assertFalse(savedCallback)
+
+            repository.failSave = false
+            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("50")) { savedCallback = true }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug("norepinephrine")!!
+            assertEquals(2, saved.presets.size)
+            assertEquals(
+                saved.presets.last().id,
+                viewModel.state.value.preset
+                    ?.id ?: "",
+            )
+            assertFalse(viewModel.state.value.saveError)
+            assertTrue(savedCallback)
+            job.cancel()
+        }
+
+    @Test
+    fun `preset callback failure is not a save error`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drug()))
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    repository,
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var called = false
+
+            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("50")) {
+                called = true
+                error("callback failure")
+            }
+            advanceUntilIdle()
+
+            assertTrue(called)
+            assertFalse(viewModel.state.value.saveError)
+            assertEquals(2, repository.getDrug("norepinephrine")!!.presets.size)
+            job.cancel()
+        }
+
+    @Test
+    fun `preset save cancellation is not a save error`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drug()))
+            repository.saveFailure = kotlinx.coroutines.CancellationException("cancelled")
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    repository,
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            viewModel.onDoseChange("8")
+
+            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("50"))
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.saveError)
+            assertEquals("8", viewModel.state.value.displayDose)
+            assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            job.cancel()
+        }
+
+    @Test
     fun `rate is converted back to dose`() =
         runTest(dispatcher) {
             val viewModel =

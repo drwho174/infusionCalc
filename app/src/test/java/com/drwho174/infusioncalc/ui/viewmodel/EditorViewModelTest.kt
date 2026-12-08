@@ -10,7 +10,9 @@ import com.drwho174.infusioncalc.testutil.FakeDrugRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -588,6 +590,74 @@ class EditorViewModelTest {
             assertEquals(1, saved.schemes.size)
             assertEquals(saved.schemes.single().id, saved.defaultSchemeId)
             assertNotNull(saved.defaultScheme)
+        }
+
+    @Test
+    fun `save failure keeps form and allows retry`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn())).apply { failSave = true }
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Норадреналин 2")
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertNull(savedId)
+            assertTrue(viewModel.state.value.saveError)
+            assertEquals("Норадреналин 2", viewModel.state.value.name)
+            assertEquals(1, repository.getDrug("norepinephrine")!!.revision)
+
+            repository.failSave = false
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertEquals("norepinephrine", savedId)
+            assertEquals("Норадреналин 2", repository.getDrug("norepinephrine")!!.nameRu)
+            assertFalse(viewModel.state.value.saveError)
+        }
+
+    @Test
+    fun `onSaved failure is not reported as save error`() =
+        runBlocking {
+            val callbackDispatcher = UnconfinedTestDispatcher()
+            Dispatchers.setMain(callbackDispatcher)
+            try {
+                val repository = FakeDrugRepository(listOf(builtIn()))
+                val viewModel = EditorViewModel("norepinephrine", repository)
+                viewModel.onNameChange("Норадреналин 2")
+                var called = false
+
+                runCatching {
+                    viewModel.save {
+                        called = true
+                        error("callback failure")
+                    }
+                }
+
+                assertTrue(called)
+                assertFalse(viewModel.state.value.saveError)
+                assertNotNull(repository.getDrug("norepinephrine"))
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun `save cancellation is not reported as save error`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            repository.saveFailure = kotlinx.coroutines.CancellationException("cancelled")
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Норадреналин 2")
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.saveError)
+            assertEquals("Норадреналин 2", viewModel.state.value.name)
         }
 
     private fun drugWithUnsupportedFields() =

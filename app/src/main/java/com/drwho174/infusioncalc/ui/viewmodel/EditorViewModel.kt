@@ -12,6 +12,7 @@ import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ data class EditorUiState(
     val doseMinError: Boolean = false,
     val doseMaxError: Boolean = false,
     val doseOrderError: Boolean = false,
+    val saveError: Boolean = false,
     val notes: String = "",
     val presets: List<ConcentrationPreset> = emptyList(),
     val selectedPresetId: String? = null,
@@ -151,7 +153,7 @@ class EditorViewModel(
         }
     }
 
-    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught", "SwallowedException")
     fun save(onSaved: (String) -> Unit) {
         val current = _state.value
         // Повторная проверка по актуальным значениям: state.valid недостаточно,
@@ -224,14 +226,28 @@ class EditorViewModel(
                 schemes = schemes,
                 presets = presets,
             )
+        _state.value = _state.value.copy(saveError = false)
         viewModelScope.launch {
-            repository.save(drug)
-            onSaved(drug.id)
+            try {
+                repository.save(drug)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(saveError = true)
+                return@launch
+            }
+            try {
+                onSaved(drug.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ошибка навигации не является ошибкой сохранения.
+            }
         }
     }
 
     private fun update(transform: (EditorUiState) -> EditorUiState) {
-        _state.value = derive(transform(_state.value))
+        _state.value = derive(transform(_state.value).copy(saveError = false))
     }
 
     private fun derive(state: EditorUiState): EditorUiState {

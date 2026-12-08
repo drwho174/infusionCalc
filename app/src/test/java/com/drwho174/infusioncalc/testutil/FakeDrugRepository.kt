@@ -12,6 +12,9 @@ class FakeDrugRepository(
 ) : DrugRepository {
     private val drugs = MutableStateFlow(initial)
 
+    var failSave: Boolean = false
+    var saveFailure: Throwable? = null
+
     override fun observeDrugs(): Flow<List<Drug>> = drugs
 
     override fun observeDrug(id: String): Flow<Drug?> = drugs.map { list -> list.firstOrNull { it.id == id } }
@@ -19,6 +22,8 @@ class FakeDrugRepository(
     override suspend fun getDrug(id: String): Drug? = drugs.value.firstOrNull { it.id == id }
 
     override suspend fun save(drug: Drug) {
+        saveFailure?.let { throw it }
+        if (failSave) error("test save failure")
         drugs.value = drugs.value.filterNot { it.id == drug.id } + drug
     }
 

@@ -4,10 +4,13 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.drwho174.infusioncalc.data.RoomDrugRepository
 import com.drwho174.infusioncalc.data.local.AppDatabase
+import com.drwho174.infusioncalc.testutil.FakeDrugRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,6 +90,31 @@ class CatalogSeederTest {
             assertEquals("Норадреналин (изм.)", reloaded.nameRu)
             assertEquals(2, reloaded.revision)
         }
+
+    @Test
+    fun `seed failure is reported and can be retried`() =
+        runBlocking {
+            val repository = FakeDrugRepository()
+            val seeder = CatalogSeeder(repository)
+            repository.failSave = true
+
+            assertFalse(seeder.seedMissing())
+
+            repository.failSave = false
+            assertTrue(seeder.seedMissing())
+            assertEquals(CatalogSeed.drugs().size, repository.observeDrugs().first().size)
+        }
+
+    @Test
+    fun `seed cancellation is propagated`() {
+        val repository = FakeDrugRepository()
+        repository.saveFailure = kotlinx.coroutines.CancellationException("cancelled")
+        val seeder = CatalogSeeder(repository)
+
+        org.junit.Assert.assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            runBlocking { seeder.seedMissing() }
+        }
+    }
 
     @Test
     fun `second seed run does not duplicate rows`() =

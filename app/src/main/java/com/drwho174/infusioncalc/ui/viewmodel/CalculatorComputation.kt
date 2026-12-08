@@ -15,6 +15,7 @@ internal data class CalculatorForm(
     val rateText: String = "",
     val source: InputSource = InputSource.DOSE,
     val presetId: String? = null,
+    val saveError: Boolean = false,
 )
 
 internal data class ComputedValues(

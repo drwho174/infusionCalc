@@ -7,6 +7,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import java.math.BigDecimal
 fun ConcentrationPresetDialog(
     initial: ConcentrationPreset?,
     onDismiss: () -> Unit,
+    saveError: Boolean = false,
     onSave: (BigDecimal, AmountUnit, BigDecimal) -> Unit,
 ) {
     var amount by rememberSaveable { mutableStateOf(initial?.amount?.toPlainString() ?: "") }
@@ -93,6 +95,13 @@ fun ConcentrationPresetDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (saveError) {
+                    Text(
+                        text = stringResource(R.string.preset_save_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         },
         confirmButton = {

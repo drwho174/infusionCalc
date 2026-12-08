@@ -12,6 +12,7 @@ import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,7 @@ data class CalculatorUiState(
     val belowRange: Boolean = false,
     val folders: List<Folder> = emptyList(),
     val drugFolderIds: Set<String> = emptySet(),
+    val saveError: Boolean = false,
 )
 
 /** Состояние и расчёт экрана скорости инфузии. */
@@ -76,14 +78,20 @@ class CalculatorViewModel(
     }
 
     fun onPresetSelected(preset: ConcentrationPreset) {
-        form.update { it.copy(presetId = preset.id) }
+        form.update { it.copy(presetId = preset.id, saveError = false) }
+    }
+
+    fun clearPresetError() {
+        form.update { it.copy(saveError = false) }
     }
 
     /** Новая концентрация из блока выбора на экране расчёта. */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
     fun addPreset(
         amount: BigDecimal,
         amountUnit: AmountUnit,
         volumeMl: BigDecimal,
+        onSaved: () -> Unit = {},
     ) {
         val drug = state.value.drug ?: return
         val existing =
@@ -94,9 +102,11 @@ class CalculatorViewModel(
                     it.volumeMl?.compareTo(volumeMl) == 0
             }
         if (existing != null) {
-            form.update { it.copy(presetId = existing.id) }
+            form.update { it.copy(presetId = existing.id, saveError = false) }
+            onSaved()
             return
         }
+        form.update { it.copy(saveError = false) }
         val preset =
             ConcentrationPreset(
                 id = UUID.randomUUID().toString(),
@@ -107,14 +117,28 @@ class CalculatorViewModel(
                 volumeMl = volumeMl,
             )
         viewModelScope.launch {
-            repository.save(
-                drug.copy(
-                    presets = drug.presets + preset,
-                    revision = drug.revision + 1,
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-            form.update { it.copy(presetId = preset.id) }
+            try {
+                repository.save(
+                    drug.copy(
+                        presets = drug.presets + preset,
+                        revision = drug.revision + 1,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                form.update { it.copy(saveError = true) }
+                return@launch
+            }
+            form.update { it.copy(presetId = preset.id, saveError = false) }
+            try {
+                onSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ошибка навигации не является ошибкой сохранения.
+            }
         }
     }
 
@@ -174,6 +198,7 @@ class CalculatorViewModel(
             belowRange = range.below,
             folders = folders,
             drugFolderIds = drugFolderIds,
+            saveError = formState.saveError,
         )
     }
 }
