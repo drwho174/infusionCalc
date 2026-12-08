@@ -85,7 +85,7 @@ import com.drwho174.infusioncalc.tci.SimStep
 import com.drwho174.infusioncalc.tci.TargetMode
 import com.drwho174.infusioncalc.tci.TciModel
 import com.drwho174.infusioncalc.ui.display
-import com.drwho174.infusioncalc.ui.normalizeDecimalInput
+import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import com.drwho174.infusioncalc.ui.viewmodel.MAX_STEP
 import com.drwho174.infusioncalc.ui.viewmodel.MIN_STEP
 import com.drwho174.infusioncalc.ui.viewmodel.TciBlocking
@@ -623,7 +623,7 @@ private fun ManualRateDialog(
             Column {
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = normalizeDecimalInput(it) },
+                    onValueChange = { normalizeDecimalInputOrNull(it)?.let { v -> text = v } },
                     label = { Text(stringResource(R.string.tci_pump_manual_rate)) },
                     suffix = { Text(stringResource(R.string.tci_ml_h)) },
                     singleLine = true,
@@ -700,7 +700,7 @@ private fun TciSettingsDialog(
             Column {
                 OutlinedTextField(
                     value = bolus,
-                    onValueChange = { bolus = normalizeDecimalInput(it) },
+                    onValueChange = { normalizeDecimalInputOrNull(it)?.let { v -> bolus = v } },
                     label = { Text(stringResource(R.string.tci_bolus_rate_setting)) },
                     suffix = { Text(stringResource(R.string.tci_ml_h)) },
                     singleLine = true,

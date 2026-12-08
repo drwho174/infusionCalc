@@ -16,7 +16,7 @@ import com.drwho174.infusioncalc.tci.TciEngine
 import com.drwho174.infusioncalc.tci.TciModel
 import com.drwho174.infusioncalc.tci.TciSimRequest
 import com.drwho174.infusioncalc.tci.TciState
-import com.drwho174.infusioncalc.ui.normalizeDecimalInput
+import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -223,7 +223,7 @@ class TciViewModel(
 
     /** Смена цели во время инфузии: дополнительный болюс (если нужен) и новый план. */
     fun onTargetChange(raw: String) {
-        val text = normalizeDecimalInput(raw)
+        val text = normalizeDecimalInputOrNull(raw) ?: return
         if (!session.isActive) {
             update { it.copy(targetText = text) }
             return
@@ -240,7 +240,7 @@ class TciViewModel(
 
     /** Скорость болюса задаётся в настройках из appbar. */
     fun onBolusRateChange(raw: String) {
-        val text = normalizeDecimalInput(raw)
+        val text = normalizeDecimalInputOrNull(raw) ?: return
         val base = _state.value
         val form = base.form.copy(bolusRateText = text)
         _state.value =
@@ -267,7 +267,7 @@ class TciViewModel(
         warningLeadMinutes: Int,
     ) {
         val base = _state.value
-        val bolusText = normalizeDecimalInput(bolusRateRaw)
+        val bolusText = normalizeDecimalInputOrNull(bolusRateRaw) ?: return
         val form =
             base.form.copy(
                 bolusRateText = bolusText,
@@ -327,13 +327,19 @@ class TciViewModel(
             )
     }
 
-    fun onWeightChange(raw: String) = update { it.copy(weightText = normalizeDecimalInput(raw)) }
+    fun onWeightChange(raw: String) {
+        normalizeDecimalInputOrNull(raw)?.let { text -> update { it.copy(weightText = text) } }
+    }
 
-    fun onHeightChange(raw: String) = update { it.copy(heightText = normalizeDecimalInput(raw)) }
+    fun onHeightChange(raw: String) {
+        normalizeDecimalInputOrNull(raw)?.let { text -> update { it.copy(heightText = text) } }
+    }
 
     fun onAgeChange(raw: String) = update { it.copy(ageText = raw.filter(Char::isDigit)) }
 
-    fun onThresholdChange(raw: String) = update { it.copy(wakeThresholdText = normalizeDecimalInput(raw)) }
+    fun onThresholdChange(raw: String) {
+        normalizeDecimalInputOrNull(raw)?.let { text -> update { it.copy(wakeThresholdText = text) } }
+    }
 
     fun onConcentrationSelected(conc: BigDecimal) = update { it.copy(concentrationMgPerMl = conc) }
 

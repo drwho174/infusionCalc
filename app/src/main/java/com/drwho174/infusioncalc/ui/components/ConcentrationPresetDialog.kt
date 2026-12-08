@@ -23,7 +23,7 @@ import com.drwho174.infusioncalc.R
 import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.ui.amountUnitLabel
-import com.drwho174.infusioncalc.ui.normalizeDecimalInput
+import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import java.math.BigDecimal
 
 /** Диалог добавления/изменения концентрации: масса, единица массы, объём. */
@@ -61,7 +61,7 @@ fun ConcentrationPresetDialog(
             Column {
                 OutlinedTextField(
                     value = amount,
-                    onValueChange = { amount = normalizeDecimalInput(it) },
+                    onValueChange = { normalizeDecimalInputOrNull(it)?.let { v -> amount = v } },
                     label = { Text(stringResource(R.string.mass)) },
                     suffix = { Text(amountUnitLabel(unit)) },
                     singleLine = true,
@@ -87,7 +87,7 @@ fun ConcentrationPresetDialog(
                 }
                 OutlinedTextField(
                     value = volume,
-                    onValueChange = { volume = normalizeDecimalInput(it) },
+                    onValueChange = { normalizeDecimalInputOrNull(it)?.let { v -> volume = v } },
                     label = { Text(stringResource(R.string.volume)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

@@ -15,7 +15,8 @@ fun BigDecimal?.display(): String {
 }
 
 /** Оставляет цифры и один десятичный разделитель (запятая → точка). */
-fun normalizeDecimalInput(raw: String): String {
+fun normalizeDecimalInputOrNull(raw: String): String? {
+    if (raw.any { it == '-' || it == '−' || it == '–' }) return null
     val sb = StringBuilder()
     var separator = false
     for (ch in raw) {

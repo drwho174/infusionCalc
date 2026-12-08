@@ -11,7 +11,7 @@ import com.drwho174.infusioncalc.domain.model.Verification
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
-import com.drwho174.infusioncalc.ui.normalizeDecimalInput
+import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,9 +70,13 @@ class EditorViewModel(
 
     fun onTimeBaseChange(value: TimeBase) = update { it.copy(timeBase = value) }
 
-    fun onDoseMinChange(value: String) = update { it.copy(doseMin = normalizeDecimalInput(value)) }
+    fun onDoseMinChange(value: String) {
+        normalizeDecimalInputOrNull(value)?.let { text -> update { it.copy(doseMin = text) } }
+    }
 
-    fun onDoseMaxChange(value: String) = update { it.copy(doseMax = normalizeDecimalInput(value)) }
+    fun onDoseMaxChange(value: String) {
+        normalizeDecimalInputOrNull(value)?.let { text -> update { it.copy(doseMax = text) } }
+    }
 
     fun onNotesChange(value: String) = update { it.copy(notes = value) }
 

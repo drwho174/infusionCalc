@@ -11,7 +11,7 @@ import com.drwho174.infusioncalc.domain.model.Folder
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
-import com.drwho174.infusioncalc.ui.normalizeDecimalInput
+import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,11 +64,15 @@ class CalculatorViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalculatorUiState())
 
     fun onDoseChange(raw: String) {
-        form.update { it.copy(source = InputSource.DOSE, doseText = normalizeDecimalInput(raw)) }
+        normalizeDecimalInputOrNull(raw)?.let { text ->
+            form.update { it.copy(source = InputSource.DOSE, doseText = text) }
+        }
     }
 
     fun onRateChange(raw: String) {
-        form.update { it.copy(source = InputSource.RATE, rateText = normalizeDecimalInput(raw)) }
+        normalizeDecimalInputOrNull(raw)?.let { text ->
+            form.update { it.copy(source = InputSource.RATE, rateText = text) }
+        }
     }
 
     fun onPresetSelected(preset: ConcentrationPreset) {

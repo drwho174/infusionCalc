@@ -3,6 +3,7 @@ package com.drwho174.infusioncalc.ui
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigDecimal
 
@@ -41,18 +42,29 @@ class FormatTest {
 
     @Test
     fun `normalize decimal input keeps one separator`() {
-        assertEquals("0.5", normalizeDecimalInput("0,5"))
-        assertEquals("1.25", normalizeDecimalInput("1.2.5"))
-        assertEquals("70", normalizeDecimalInput("70"))
-        assertEquals("", normalizeDecimalInput("abc"))
+        assertEquals("0.5", normalizeDecimalInputOrNull("0,5"))
+        assertEquals("1.25", normalizeDecimalInputOrNull("1.2.5"))
+        assertEquals("70", normalizeDecimalInputOrNull("70"))
+        assertEquals("", normalizeDecimalInputOrNull("abc"))
     }
 
     @Test
     fun `normalize decimal input keeps leading separator`() {
-        assertEquals("0.5", normalizeDecimalInput(".5"))
-        assertEquals("0.5", normalizeDecimalInput(",5"))
-        assertEquals("0.", normalizeDecimalInput("."))
-        assertEquals("0.", normalizeDecimalInput(","))
-        assertEquals("0.25", normalizeDecimalInput(".2.5"))
+        assertEquals("0.5", normalizeDecimalInputOrNull(".5"))
+        assertEquals("0.5", normalizeDecimalInputOrNull(",5"))
+        assertEquals("0.", normalizeDecimalInputOrNull("."))
+        assertEquals("0.", normalizeDecimalInputOrNull(","))
+        assertEquals("0.25", normalizeDecimalInputOrNull(".2.5"))
+    }
+
+    @Test
+    fun `normalize decimal input rejects negatives`() {
+        assertNull(normalizeDecimalInputOrNull("-5"))
+        assertNull(normalizeDecimalInputOrNull("-0.5"))
+        assertNull(normalizeDecimalInputOrNull("-.5"))
+        assertNull(normalizeDecimalInputOrNull("12-5"))
+        assertNull(normalizeDecimalInputOrNull("−5"))
+        assertNull(normalizeDecimalInputOrNull("−0.5"))
+        assertNull(normalizeDecimalInputOrNull("–5"))
     }
 }
