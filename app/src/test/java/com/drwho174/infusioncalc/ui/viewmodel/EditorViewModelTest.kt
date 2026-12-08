@@ -500,6 +500,96 @@ class EditorViewModelTest {
             assertNull(scheme.roundingOverride)
         }
 
+    @Test
+    fun `editing preserves indication and editedByUser`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        builtIn().copy(
+                            schemes =
+                                builtIn().schemes.map {
+                                    it.copy(
+                                        indication = "Инфузия",
+                                        editedByUser = true,
+                                    )
+                                },
+                        ),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onNameChange("Норадреналин 2")
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            assertEquals("Инфузия", scheme.indication)
+            assertTrue(scheme.editedByUser)
+        }
+
+    @Test
+    fun `other schemes keep indication and editedByUser`() =
+        runTest(dispatcher) {
+            val first =
+                builtIn().defaultScheme!!.copy(
+                    id = "s1",
+                    indication = "Поддержание",
+                    editedByUser = true,
+                )
+            val second =
+                builtIn().defaultScheme!!.copy(
+                    id = "s2",
+                    indication = "Индукция",
+                    editedByUser = false,
+                )
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        builtIn().copy(
+                            defaultSchemeId = "s1",
+                            schemes = listOf(first, second),
+                        ),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug("norepinephrine")!!.schemes.associateBy { it.id }
+            assertEquals("Поддержание", saved.getValue("s1").indication)
+            assertTrue(saved.getValue("s1").editedByUser)
+            assertEquals("Индукция", saved.getValue("s2").indication)
+            assertFalse(saved.getValue("s2").editedByUser)
+        }
+
+    @Test
+    fun `existing drug with empty schemes gets one valid default scheme`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        builtIn().copy(
+                            defaultSchemeId = "missing",
+                            schemes = emptyList(),
+                        ),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug("norepinephrine")!!
+            assertEquals(1, saved.schemes.size)
+            assertEquals(saved.schemes.single().id, saved.defaultSchemeId)
+            assertNotNull(saved.defaultScheme)
+        }
+
     private fun drugWithUnsupportedFields() =
         builtIn().copy(
             schemes =

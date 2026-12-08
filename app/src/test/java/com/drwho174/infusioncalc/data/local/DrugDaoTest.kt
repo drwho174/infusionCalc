@@ -79,6 +79,23 @@ class DrugDaoTest {
             assertEquals(3, loaded.roundingOverride)
         }
 
+    @Test
+    fun `saveWithDetails round-trips indication and editedByUser`() =
+        runBlocking {
+            val scheme =
+                schemes("s1")
+                    .single()
+                    .copy(
+                        indication = "Инфузия",
+                        editedByUser = true,
+                    )
+            dao.saveWithDetails(drug("d1"), listOf(scheme), presets("p1"))
+
+            val loaded = dao.getDrug("d1")!!.schemes.single()
+            assertEquals("Инфузия", loaded.indication)
+            assertEquals(true, loaded.editedByUser)
+        }
+
     private fun drug(id: String) =
         DrugEntity(
             id = id,

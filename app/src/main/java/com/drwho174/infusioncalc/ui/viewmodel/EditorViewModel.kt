@@ -178,11 +178,13 @@ class EditorViewModel(
                 amountUnit = current.unit,
                 perKg = current.perKg,
                 perTime = current.timeBase,
+                indication = sourceScheme?.indication,
                 doseMin = current.doseMin.toBigDecimalOrNull(),
                 doseMax = current.doseMax.toBigDecimalOrNull(),
                 titrationStep = sourceScheme?.titrationStep,
                 maxDose = sourceScheme?.maxDose,
                 maxRate = sourceScheme?.maxRate,
+                editedByUser = sourceScheme?.editedByUser ?: false,
                 schemeOrder = sourceScheme?.schemeOrder ?: base?.defaultScheme?.schemeOrder ?: 0,
                 roundingOverride = sourceScheme?.roundingOverride,
             )
@@ -195,8 +197,9 @@ class EditorViewModel(
                 )
             }
         // Существующий препарат правится на месте: все его схемы сохраняются.
+        // Пустой список — согласованное состояние не допускаем: сохраняем новую схему.
         val schemes =
-            if (base != null) {
+            if (base != null && base.schemes.isNotEmpty()) {
                 base.schemes.map { if (it.id == schemeId) editedScheme else it }
             } else {
                 listOf(editedScheme)
