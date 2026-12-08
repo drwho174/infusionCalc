@@ -338,6 +338,181 @@ class EditorViewModelTest {
             },
     )
 
+    @Test
+    fun `editing preserves unsupported scheme fields`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drugWithUnsupportedFields()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            assertEquals(0, BigDecimal("0.005").compareTo(scheme.titrationStep))
+            assertEquals(0, BigDecimal("0.02").compareTo(scheme.maxDose))
+            assertEquals(0, BigDecimal("120").compareTo(scheme.maxRate))
+            assertEquals(3, scheme.roundingOverride)
+        }
+
+    @Test
+    fun `editing other fields preserves unsupported scheme fields`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drugWithUnsupportedFields()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onNameChange("Норадреналин 2")
+            viewModel.onUnitChange(AmountUnit.MG)
+            viewModel.onDoseMinChange("0.5")
+            viewModel.onDoseMaxChange("2")
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            assertEquals(AmountUnit.MG, scheme.amountUnit)
+            assertEquals(0, BigDecimal("0.5").compareTo(scheme.doseMin))
+            assertEquals(0, BigDecimal("2").compareTo(scheme.doseMax))
+            assertEquals(0, BigDecimal("0.005").compareTo(scheme.titrationStep))
+            assertEquals(0, BigDecimal("0.02").compareTo(scheme.maxDose))
+            assertEquals(0, BigDecimal("120").compareTo(scheme.maxRate))
+            assertEquals(3, scheme.roundingOverride)
+        }
+
+    @Test
+    fun `multiple schemes keep their own unsupported fields`() =
+        runTest(dispatcher) {
+            val first =
+                builtIn().defaultScheme!!.copy(
+                    id = "s1",
+                    doseMin = BigDecimal("0.1"),
+                    titrationStep = BigDecimal("0.005"),
+                    maxDose = BigDecimal("0.02"),
+                    maxRate = BigDecimal("120"),
+                    roundingOverride = 3,
+                )
+            val second =
+                builtIn().defaultScheme!!.copy(
+                    id = "s2",
+                    doseMin = BigDecimal("1"),
+                    titrationStep = BigDecimal("0.5"),
+                    maxDose = BigDecimal("2"),
+                    maxRate = BigDecimal("40"),
+                    roundingOverride = 2,
+                )
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        builtIn().copy(
+                            defaultSchemeId = "s2",
+                            schemes = listOf(first, second),
+                        ),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug("norepinephrine")!!.schemes.associateBy { it.id }
+            assertEquals(0, BigDecimal("0.005").compareTo(saved.getValue("s1").titrationStep))
+            assertEquals(3, saved.getValue("s1").roundingOverride)
+            assertEquals(0, BigDecimal("0.5").compareTo(saved.getValue("s2").titrationStep))
+            assertEquals(2, saved.getValue("s2").roundingOverride)
+            assertEquals(0, BigDecimal("0.02").compareTo(saved.getValue("s1").maxDose))
+            assertEquals(0, BigDecimal("2").compareTo(saved.getValue("s2").maxDose))
+            assertEquals(0, BigDecimal("120").compareTo(saved.getValue("s1").maxRate))
+            assertEquals(0, BigDecimal("40").compareTo(saved.getValue("s2").maxRate))
+        }
+
+    @Test
+    fun `custom drug with multiple schemes keeps all schemes and their fields`() =
+        runTest(dispatcher) {
+            val first =
+                builtIn().defaultScheme!!.copy(
+                    id = "s1",
+                    doseMin = BigDecimal("0.1"),
+                    titrationStep = BigDecimal("0.005"),
+                    maxDose = BigDecimal("0.02"),
+                    maxRate = BigDecimal("120"),
+                    roundingOverride = 3,
+                )
+            val second =
+                builtIn().defaultScheme!!.copy(
+                    id = "s2",
+                    doseMin = BigDecimal("1"),
+                    titrationStep = BigDecimal("0.5"),
+                    maxDose = BigDecimal("2"),
+                    maxRate = BigDecimal("40"),
+                    roundingOverride = 2,
+                )
+            val custom =
+                builtIn().copy(
+                    id = "custom",
+                    isBuiltIn = false,
+                    defaultSchemeId = "s2",
+                    schemes = listOf(first, second),
+                )
+            val repository = FakeDrugRepository(listOf(custom))
+            val viewModel = EditorViewModel("custom", repository)
+            advanceUntilIdle()
+
+            viewModel.onNameChange("Пользовательский")
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug("custom")!!
+            assertEquals(2, saved.schemes.size)
+            val byId = saved.schemes.associateBy { it.id }
+            assertEquals(0, BigDecimal("0.005").compareTo(byId.getValue("s1").titrationStep))
+            assertEquals(0, BigDecimal("0.02").compareTo(byId.getValue("s1").maxDose))
+            assertEquals(0, BigDecimal("120").compareTo(byId.getValue("s1").maxRate))
+            assertEquals(3, byId.getValue("s1").roundingOverride)
+            assertEquals(0, BigDecimal("0.5").compareTo(byId.getValue("s2").titrationStep))
+            assertEquals(0, BigDecimal("2").compareTo(byId.getValue("s2").maxDose))
+            assertEquals(0, BigDecimal("40").compareTo(byId.getValue("s2").maxRate))
+            assertEquals(2, byId.getValue("s2").roundingOverride)
+            assertEquals("s2", saved.defaultSchemeId)
+        }
+
+    @Test
+    fun `new drug leaves unsupported scheme fields null`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Новый")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val saved =
+                repository
+                    .observeDrugs()
+                    .first()
+            assertEquals(1, saved.size)
+            assertEquals(1, saved.single().schemes.size)
+            val scheme = saved.single().defaultScheme!!
+            assertNull(scheme.titrationStep)
+            assertNull(scheme.maxDose)
+            assertNull(scheme.maxRate)
+            assertNull(scheme.roundingOverride)
+        }
+
+    private fun drugWithUnsupportedFields() =
+        builtIn().copy(
+            schemes =
+                builtIn().schemes.map {
+                    it.copy(
+                        titrationStep = BigDecimal("0.005"),
+                        maxDose = BigDecimal("0.02"),
+                        maxRate = BigDecimal("120"),
+                        roundingOverride = 3,
+                    )
+                },
+        )
+
     private fun builtIn() =
         Drug(
             id = "norepinephrine",

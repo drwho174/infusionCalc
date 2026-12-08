@@ -163,7 +163,14 @@ class EditorViewModel(
         val keptBuiltIn = base?.isBuiltIn == true
         val id = base?.id ?: UUID.randomUUID().toString()
 
-        val schemeId = base?.defaultScheme?.id ?: UUID.randomUUID().toString()
+        // Редактор не выбирает схему отдельно: редактируется defaultScheme.
+        // Сопоставляем её с исходной схемой по id, чтобы не заимствовать
+        // неподдерживаемые UI поля у другой схемы.
+        val sourceScheme =
+            base?.let { drug ->
+                drug.schemes.firstOrNull { it.id == drug.defaultScheme?.id }
+            }
+        val schemeId = sourceScheme?.id ?: base?.defaultScheme?.id ?: UUID.randomUUID().toString()
         val editedScheme =
             DoseScheme(
                 id = schemeId,
@@ -173,7 +180,11 @@ class EditorViewModel(
                 perTime = current.timeBase,
                 doseMin = current.doseMin.toBigDecimalOrNull(),
                 doseMax = current.doseMax.toBigDecimalOrNull(),
-                schemeOrder = base?.defaultScheme?.schemeOrder ?: 0,
+                titrationStep = sourceScheme?.titrationStep,
+                maxDose = sourceScheme?.maxDose,
+                maxRate = sourceScheme?.maxRate,
+                schemeOrder = sourceScheme?.schemeOrder ?: base?.defaultScheme?.schemeOrder ?: 0,
+                roundingOverride = sourceScheme?.roundingOverride,
             )
         val selectedId = current.selectedPresetId ?: current.presets.firstOrNull()?.id
         val presets =
@@ -183,10 +194,10 @@ class EditorViewModel(
                     isDefault = it.id == selectedId,
                 )
             }
-        // Встроенный препарат правится на месте: остальные схемы сохраняются.
+        // Существующий препарат правится на месте: все его схемы сохраняются.
         val schemes =
-            if (keptBuiltIn) {
-                base!!.schemes.map { if (it.id == schemeId) editedScheme else it }
+            if (base != null) {
+                base.schemes.map { if (it.id == schemeId) editedScheme else it }
             } else {
                 listOf(editedScheme)
             }

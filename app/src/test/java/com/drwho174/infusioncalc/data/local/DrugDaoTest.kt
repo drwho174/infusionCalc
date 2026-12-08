@@ -58,6 +58,27 @@ class DrugDaoTest {
             assertEquals(listOf("p2"), loaded.presets.map { it.id })
         }
 
+    @Test
+    fun `saveWithDetails round-trips optional scheme fields`() =
+        runBlocking {
+            val scheme =
+                schemes("s1")
+                    .single()
+                    .copy(
+                        titrationStep = "0.005",
+                        maxDose = "0.02",
+                        maxRate = "120",
+                        roundingOverride = 3,
+                    )
+            dao.saveWithDetails(drug("d1"), listOf(scheme), presets("p1"))
+
+            val loaded = dao.getDrug("d1")!!.schemes.single()
+            assertEquals("0.005", loaded.titrationStep)
+            assertEquals("0.02", loaded.maxDose)
+            assertEquals("120", loaded.maxRate)
+            assertEquals(3, loaded.roundingOverride)
+        }
+
     private fun drug(id: String) =
         DrugEntity(
             id = id,
