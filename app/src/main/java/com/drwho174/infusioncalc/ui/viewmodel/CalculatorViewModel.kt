@@ -11,6 +11,8 @@ import com.drwho174.infusioncalc.domain.model.Folder
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
+import com.drwho174.infusioncalc.engine.HardLimitCheck
+import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +46,11 @@ data class CalculatorUiState(
     val folders: List<Folder> = emptyList(),
     val drugFolderIds: Set<String> = emptySet(),
     val saveError: Boolean = false,
+    val hardLimits: HardLimitCheck =
+        HardLimitCheck(
+            maxDose = HardLimitStatus.NotSet,
+            maxRate = HardLimitStatus.NotSet,
+        ),
 )
 
 /** Состояние и расчёт экрана скорости инфузии. */
@@ -201,6 +208,7 @@ class CalculatorViewModel(
             folders = folders,
             drugFolderIds = drugFolderIds,
             saveError = formState.saveError,
+            hardLimits = values.hardLimits,
         )
     }
 }

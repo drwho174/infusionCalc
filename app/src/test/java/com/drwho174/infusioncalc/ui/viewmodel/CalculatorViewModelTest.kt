@@ -6,6 +6,7 @@ import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.engine.AmountUnit
+import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.engine.TimeBase
 import com.drwho174.infusioncalc.testutil.FakeDrugRepository
 import com.drwho174.infusioncalc.testutil.FakeFolderRepository
@@ -181,6 +182,36 @@ class CalculatorViewModelTest {
             assertFalse(viewModel.state.value.saveError)
             assertEquals("8", viewModel.state.value.displayDose)
             assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            job.cancel()
+        }
+
+    @Test
+    fun `hard limits are exposed in ui state`() =
+        runTest(dispatcher) {
+            val base = drug()
+            val limited =
+                base.copy(
+                    schemes =
+                        base.schemes.map {
+                            it.copy(maxDose = BigDecimal("0.5"), maxRate = BigDecimal("100"))
+                        },
+                )
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    FakeDrugRepository(listOf(limited)),
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("8")
+            advanceUntilIdle()
+
+            val limits = viewModel.state.value.hardLimits
+            assertTrue(limits.maxDose is HardLimitStatus.Exceeded)
+            assertTrue(limits.maxRate is HardLimitStatus.Exceeded)
             job.cancel()
         }
 

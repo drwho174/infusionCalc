@@ -5,6 +5,8 @@ import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.convertAmountUnit
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.CalcResult
+import com.drwho174.infusioncalc.engine.HardLimitCheck
+import com.drwho174.infusioncalc.engine.HardLimitChecker
 import com.drwho174.infusioncalc.engine.InfusionEngine
 import com.drwho174.infusioncalc.ui.display
 import java.math.BigDecimal
@@ -25,6 +27,8 @@ internal data class ComputedValues(
     val resultValue: BigDecimal?,
     val resultIsRate: Boolean,
     val doseValue: BigDecimal?,
+    val rateValue: BigDecimal?,
+    val hardLimits: HardLimitCheck,
 )
 
 internal data class RangeFlags(
@@ -46,47 +50,92 @@ internal fun computeValues(
     concentration: BigDecimal?,
     weight: BigDecimal?,
 ): ComputedValues {
-    val computed = computeRaw(formState, scheme?.toEngine(), concentration, weight)
+    val raw = computeRawValues(formState, scheme?.toEngine(), concentration, weight)
     val fromDose = formState.source == InputSource.DOSE
-    val computedDose = computed?.takeIf { !it.first }?.second
-    val computedRate = computed?.takeIf { it.first }?.second
-    val doseValue = if (fromDose) formState.doseText.toBigDecimalOrNull() else computedDose
+    val doseValue = raw.dose
+    val rateValue = raw.rate
     val displayDose =
         if (fromDose) {
             formState.doseText
         } else {
-            computedDose?.let { formatDoseValue(it, scheme?.doseDecimals) } ?: ""
+            doseValue?.let { formatDoseValue(it, scheme?.doseDecimals) } ?: ""
         }
     val displayRate =
         if (!fromDose) {
             formState.rateText
         } else {
-            computedRate?.let { formatRateValue(it, scheme?.rateDecimals) } ?: ""
+            rateValue?.let { formatRateValue(it, scheme?.rateDecimals) } ?: ""
         }
+    val resultRaw = if (fromDose) rateValue else doseValue
     val resultValue =
-        computed?.let {
-            if (it.first) {
-                InfusionEngine.formatRate(it.second, scheme?.rateDecimals)
+        resultRaw?.let {
+            if (fromDose) {
+                InfusionEngine.formatRate(it, scheme?.rateDecimals)
             } else {
-                InfusionEngine.formatDoseDisplay(it.second, scheme?.doseDecimals)
+                InfusionEngine.formatDoseDisplay(it, scheme?.doseDecimals)
             }
         }
     val displayResult =
-        computed?.let {
-            if (it.first) {
-                formatRateValue(it.second, scheme?.rateDecimals)
+        resultRaw?.let {
+            if (fromDose) {
+                formatRateValue(it, scheme?.rateDecimals)
             } else {
-                formatDoseValue(it.second, scheme?.doseDecimals)
+                formatDoseValue(it, scheme?.doseDecimals)
             }
         }
+    val hardLimits =
+        HardLimitChecker.check(
+            actualDose = doseValue?.takeIf { it.signum() > 0 },
+            maxDose = scheme?.maxDose,
+            actualRate = rateValue?.takeIf { it.signum() > 0 },
+            maxRate = scheme?.maxRate,
+        )
     return ComputedValues(
         displayDose = displayDose,
         displayRate = displayRate,
         displayResult = displayResult,
         resultValue = resultValue,
-        resultIsRate = computed?.first == true,
+        resultIsRate = fromDose && resultRaw != null,
         doseValue = doseValue,
+        rateValue = rateValue,
+        hardLimits = hardLimits,
     )
+}
+
+internal data class RawCalculation(
+    val dose: BigDecimal?,
+    val rate: BigDecimal?,
+)
+
+/**
+ * Возвращает оба raw-значения независимо от выбранного направления.
+ * Отсутствующее значение остаётся null; формулы InfusionEngine не дублируются.
+ */
+internal fun computeRawValues(
+    formState: CalculatorForm,
+    engineScheme: EngineDoseScheme?,
+    concentration: BigDecimal?,
+    weight: BigDecimal?,
+): RawCalculation {
+    val fromDose = formState.source == InputSource.DOSE
+    val doseInput = if (fromDose) formState.doseText.toBigDecimalOrNull() else null
+    val rateInput = if (!fromDose) formState.rateText.toBigDecimalOrNull() else null
+    if (engineScheme == null || concentration == null) {
+        return RawCalculation(dose = doseInput, rate = rateInput)
+    }
+    return if (fromDose) {
+        val calculatedRate =
+            doseInput?.let {
+                (InfusionEngine.rate(it, engineScheme, weight, concentration) as? CalcResult.Success)?.value
+            }
+        RawCalculation(dose = doseInput, rate = calculatedRate)
+    } else {
+        val calculatedDose =
+            rateInput?.let {
+                (InfusionEngine.dose(it, engineScheme, weight, concentration) as? CalcResult.Success)?.value
+            }
+        RawCalculation(dose = calculatedDose, rate = rateInput)
+    }
 }
 
 /**
@@ -134,18 +183,11 @@ internal fun computeRaw(
     weight: BigDecimal?,
 ): Pair<Boolean, BigDecimal>? {
     if (concentration == null || engineScheme == null) return null
+    val raw = computeRawValues(formState, engineScheme, concentration, weight)
     return if (formState.source == InputSource.DOSE) {
-        formState.doseText.toBigDecimalOrNull()?.let { dose ->
-            (InfusionEngine.rate(dose, engineScheme, weight, concentration) as? CalcResult.Success)
-                ?.value
-                ?.let { true to it }
-        }
+        raw.rate?.let { true to it }
     } else {
-        formState.rateText.toBigDecimalOrNull()?.let { rate ->
-            (InfusionEngine.dose(rate, engineScheme, weight, concentration) as? CalcResult.Success)
-                ?.value
-                ?.let { false to it }
-        }
+        raw.dose?.let { false to it }
     }
 }
 
