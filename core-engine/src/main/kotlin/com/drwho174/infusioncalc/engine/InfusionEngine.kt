@@ -70,8 +70,12 @@ object InfusionEngine {
         return CalcResult.Success(numerator.divide(timeFactor(scheme), MC))
     }
 
-    /** Скорость для отображения: 1 знак; при значении < 1 — 2 знака. */
-    fun formatRate(rate: BigDecimal): BigDecimal {
+    /** Скорость для отображения: по умолчанию 1 знак; при значении < 1 — 2 знака. */
+    fun formatRate(
+        rate: BigDecimal,
+        maxDecimals: Int? = null,
+    ): BigDecimal {
+        if (maxDecimals != null) return rate.setScale(maxDecimals, RoundingMode.HALF_UP).stripTrailingZeros()
         val scale = if (rate.abs() < BigDecimal.ONE) 2 else 1
         return rate.setScale(scale, RoundingMode.HALF_UP)
     }
@@ -85,9 +89,14 @@ object InfusionEngine {
         return rounded
     }
 
-    /** Доза для экрана расчёта: не более 3 знаков после запятой (v1.2). */
-    fun formatDoseDisplay(dose: BigDecimal): BigDecimal =
-        dose.setScale(3, RoundingMode.HALF_UP).stripTrailingZeros()
+    /** Доза для экрана расчёта: по умолчанию не более 3 знаков после запятой (v1.2). */
+    fun formatDoseDisplay(
+        dose: BigDecimal,
+        maxDecimals: Int? = null,
+    ): BigDecimal {
+        val scale = maxDecimals ?: 3
+        return dose.setScale(scale, RoundingMode.HALF_UP).stripTrailingZeros()
+    }
 
     /** Проверка round-trip: расхождение не больше половины шага отображения. */
     fun isRoundTripConsistent(

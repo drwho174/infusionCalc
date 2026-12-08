@@ -168,7 +168,7 @@ private fun CalculatorContent(
                     Text(stringResource(R.string.result_label), style = MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            text = state.resultValue?.display() ?: "—",
+                            text = state.displayResult ?: "—",
                             style = MaterialTheme.typography.displaySmall,
                         )
                         Text(

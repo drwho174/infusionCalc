@@ -106,6 +106,44 @@ class InfusionEngineTest {
     }
 
     @Test
+    fun `dose display precision limits decimals and strips zeros`() {
+        assertDecimal("0.01", InfusionEngine.formatDoseDisplay(BigDecimal("0.010"), maxDecimals = 3))
+        assertDecimal("0.125", InfusionEngine.formatDoseDisplay(BigDecimal("0.125"), maxDecimals = 3))
+        assertDecimal("1", InfusionEngine.formatDoseDisplay(BigDecimal("1.000"), maxDecimals = 3))
+        assertDecimal("1.235", InfusionEngine.formatDoseDisplay(BigDecimal("1.23456"), maxDecimals = 3))
+        assertDecimal("0", InfusionEngine.formatDoseDisplay(BigDecimal("0.000"), maxDecimals = 3))
+        assertDecimal("0", InfusionEngine.formatDoseDisplay(BigDecimal("0.0004"), maxDecimals = 3))
+        assertDecimal("0.3", InfusionEngine.formatDoseDisplay(BigDecimal("0.25"), maxDecimals = 1))
+    }
+
+    @Test
+    fun `dose display precision zero and six`() {
+        assertDecimal("1", InfusionEngine.formatDoseDisplay(BigDecimal("0.5"), maxDecimals = 0))
+        assertDecimal("1.234568", InfusionEngine.formatDoseDisplay(BigDecimal("1.2345678"), maxDecimals = 6))
+        assertDecimal("-1.235", InfusionEngine.formatDoseDisplay(BigDecimal("-1.23456"), maxDecimals = 3))
+    }
+
+    @Test
+    fun `rate formatting precision`() {
+        assertDecimal("2.63", InfusionEngine.formatRate(BigDecimal("2.625"), maxDecimals = 2))
+        assertDecimal("2.6", InfusionEngine.formatRate(BigDecimal("2.600"), maxDecimals = 2))
+        assertDecimal("0.02", InfusionEngine.formatRate(BigDecimal("0.015"), maxDecimals = 2))
+        assertDecimal("0", InfusionEngine.formatRate(BigDecimal("0.0004"), maxDecimals = 2))
+        assertDecimal("1.235", InfusionEngine.formatRate(BigDecimal("1.23456"), maxDecimals = 3))
+        assertDecimal("1", InfusionEngine.formatRate(BigDecimal("1.0"), maxDecimals = 0))
+        assertDecimal("1.3", InfusionEngine.formatRate(BigDecimal("1.25"), maxDecimals = 1))
+        assertDecimal("1.234568", InfusionEngine.formatRate(BigDecimal("1.2345678"), maxDecimals = 6))
+        assertDecimal("-1.235", InfusionEngine.formatRate(BigDecimal("-1.23456"), maxDecimals = 3))
+    }
+
+    @Test
+    fun `rate formatting keeps old behavior when precision is null`() {
+        assertDecimal("2.6", InfusionEngine.formatRate(BigDecimal("2.625")))
+        assertDecimal("0.15", InfusionEngine.formatRate(BigDecimal("0.15")))
+        assertDecimal("0.01", InfusionEngine.formatRate(BigDecimal("0.005")))
+    }
+
+    @Test
     fun `round trip stays within half display step`() {
         val original = BigDecimal("0.1")
         val rate = ok(InfusionEngine.rate(original, dopamine, BigDecimal("70"), BigDecimal("160")))

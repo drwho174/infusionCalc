@@ -55,6 +55,8 @@ data class DoseSchemeEntity(
     val editedByUser: Boolean,
     val schemeOrder: Int,
     val roundingOverride: Int?,
+    val doseDecimals: Int? = null,
+    val rateDecimals: Int? = null,
 )
 
 @Entity(

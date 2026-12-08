@@ -28,6 +28,7 @@ import org.junit.Test
 import java.math.BigDecimal
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class EditorViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
@@ -500,6 +501,8 @@ class EditorViewModelTest {
             assertNull(scheme.maxDose)
             assertNull(scheme.maxRate)
             assertNull(scheme.roundingOverride)
+            assertNull(scheme.doseDecimals)
+            assertNull(scheme.rateDecimals)
         }
 
     @Test
@@ -660,6 +663,59 @@ class EditorViewModelTest {
             assertEquals("Норадреналин 2", viewModel.state.value.name)
         }
 
+    @Test
+    fun `editing preserves display precision`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drugWithUnsupportedFields()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onNameChange("Норадреналин 2")
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            assertEquals(0, scheme.doseDecimals)
+            assertEquals(6, scheme.rateDecimals)
+        }
+
+    @Test
+    fun `editing preserves display precision of other schemes`() =
+        runTest(dispatcher) {
+            val first =
+                builtIn().defaultScheme!!.copy(
+                    id = "s1",
+                    doseDecimals = 0,
+                    rateDecimals = 6,
+                )
+            val second =
+                builtIn().defaultScheme!!.copy(
+                    id = "s2",
+                    doseDecimals = 2,
+                    rateDecimals = 3,
+                )
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        builtIn().copy(
+                            defaultSchemeId = "s1",
+                            schemes = listOf(first, second),
+                        ),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug("norepinephrine")!!.schemes.associateBy { it.id }
+            assertEquals(0, saved.getValue("s1").doseDecimals)
+            assertEquals(6, saved.getValue("s1").rateDecimals)
+            assertEquals(2, saved.getValue("s2").doseDecimals)
+            assertEquals(3, saved.getValue("s2").rateDecimals)
+        }
+
     private fun drugWithUnsupportedFields() =
         builtIn().copy(
             schemes =
@@ -669,6 +725,8 @@ class EditorViewModelTest {
                         maxDose = BigDecimal("0.02"),
                         maxRate = BigDecimal("120"),
                         roundingOverride = 3,
+                        doseDecimals = 0,
+                        rateDecimals = 6,
                     )
                 },
         )

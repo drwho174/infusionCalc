@@ -44,6 +44,12 @@ class RoomDrugRepository(
         require(drug.schemes.all { it.drugId == drug.id }) {
             "Scheme drugId does not match drug ${drug.id}"
         }
+        require(drug.schemes.all { it.doseDecimals == null || it.doseDecimals in MIN_DECIMALS..MAX_DECIMALS }) {
+            "doseDecimals must be null or in $MIN_DECIMALS..$MAX_DECIMALS for drug ${drug.id}"
+        }
+        require(drug.schemes.all { it.rateDecimals == null || it.rateDecimals in MIN_DECIMALS..MAX_DECIMALS }) {
+            "rateDecimals must be null or in $MIN_DECIMALS..$MAX_DECIMALS for drug ${drug.id}"
+        }
         if (drug.schemes.isEmpty()) {
             require(drug.defaultSchemeId == null) {
                 "Empty schemes require null defaultSchemeId for drug ${drug.id}"
@@ -59,4 +65,9 @@ class RoomDrugRepository(
         withContext(Dispatchers.IO) {
             dao.deleteDrug(id)
         }
+
+    private companion object {
+        const val MIN_DECIMALS = 0
+        const val MAX_DECIMALS = 6
+    }
 }

@@ -80,6 +80,23 @@ class DrugDaoTest {
         }
 
     @Test
+    fun `saveWithDetails round-trips display precision`() =
+        runBlocking {
+            val scheme =
+                schemes("s1")
+                    .single()
+                    .copy(
+                        doseDecimals = 0,
+                        rateDecimals = 6,
+                    )
+            dao.saveWithDetails(drug("d1"), listOf(scheme), presets("p1"))
+
+            val loaded = dao.getDrug("d1")!!.schemes.single()
+            assertEquals(0, loaded.doseDecimals)
+            assertEquals(6, loaded.rateDecimals)
+        }
+
+    @Test
     fun `saveWithDetails round-trips indication and editedByUser`() =
         runBlocking {
             val scheme =

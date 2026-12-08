@@ -2,6 +2,7 @@ package com.drwho174.infusioncalc.ui.viewmodel
 
 import com.drwho174.infusioncalc.tci.Sex
 import com.drwho174.infusioncalc.tci.TargetMode
+import com.drwho174.infusioncalc.tci.TciEngine
 import com.drwho174.infusioncalc.tci.TciModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -106,5 +107,10 @@ class TciComputationTest {
     fun `weight out of technical range blocks`() {
         assertEquals(TciBlocking.WEIGHT, buildTciState(marshForm("4", weight = "301")).blocking)
         assertEquals(TciBlocking.WEIGHT, buildTciState(marshForm("4", weight = "0")).blocking)
+    }
+
+    @Test
+    fun `TCI rate formatting stays independent from infusion precision`() {
+        assertEquals(BigDecimal("1.3"), TciEngine.formatRateMlPerHour(BigDecimal("1.26")))
     }
 }

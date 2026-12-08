@@ -21,6 +21,7 @@ internal data class CalculatorForm(
 internal data class ComputedValues(
     val displayDose: String,
     val displayRate: String,
+    val displayResult: String?,
     val resultValue: BigDecimal?,
     val resultIsRate: Boolean,
     val doseValue: BigDecimal?,
@@ -54,26 +55,77 @@ internal fun computeValues(
         if (fromDose) {
             formState.doseText
         } else {
-            computedDose?.let { InfusionEngine.formatDoseDisplay(it) }?.display() ?: ""
+            computedDose?.let { formatDoseValue(it, scheme?.doseDecimals) } ?: ""
         }
     val displayRate =
         if (!fromDose) {
             formState.rateText
         } else {
-            computedRate?.let { InfusionEngine.formatRate(it) }?.display() ?: ""
+            computedRate?.let { formatRateValue(it, scheme?.rateDecimals) } ?: ""
         }
     val resultValue =
         computed?.let {
-            if (it.first) InfusionEngine.formatRate(it.second) else InfusionEngine.formatDoseDisplay(it.second)
+            if (it.first) {
+                InfusionEngine.formatRate(it.second, scheme?.rateDecimals)
+            } else {
+                InfusionEngine.formatDoseDisplay(it.second, scheme?.doseDecimals)
+            }
+        }
+    val displayResult =
+        computed?.let {
+            if (it.first) {
+                formatRateValue(it.second, scheme?.rateDecimals)
+            } else {
+                formatDoseValue(it.second, scheme?.doseDecimals)
+            }
         }
     return ComputedValues(
         displayDose = displayDose,
         displayRate = displayRate,
+        displayResult = displayResult,
         resultValue = resultValue,
         resultIsRate = computed?.first == true,
         doseValue = doseValue,
     )
 }
+
+/**
+ * Отображает вычисленное значение с учётом максимальной точности.
+ * Если ненулевое значение после округления стало нулём, возвращает
+ * нижнюю границу точности, например `<0.005` при precision = 2.
+ */
+private fun formatDoseValue(
+    value: BigDecimal,
+    decimals: Int?,
+): String =
+    formatComputedValue(value, decimals, fallbackDecimals = 3) { number, maxDecimals ->
+        InfusionEngine.formatDoseDisplay(number, maxDecimals)
+    }
+
+private fun formatRateValue(
+    value: BigDecimal,
+    decimals: Int?,
+): String =
+    formatComputedValue(value, decimals, fallbackDecimals = rateFallbackDecimals(value)) { number, maxDecimals ->
+        InfusionEngine.formatRate(number, maxDecimals)
+    }
+
+private fun formatComputedValue(
+    value: BigDecimal,
+    decimals: Int?,
+    fallbackDecimals: Int,
+    formatter: (BigDecimal, Int?) -> BigDecimal,
+): String {
+    val effectiveDecimals = decimals ?: fallbackDecimals
+    if (value.signum() != 0 && value.abs() < halfStep(effectiveDecimals)) {
+        return "<" + halfStep(effectiveDecimals).stripTrailingZeros().toPlainString()
+    }
+    return formatter(value, decimals).display()
+}
+
+private fun halfStep(decimals: Int): BigDecimal = BigDecimal("0.5").movePointLeft(decimals)
+
+private fun rateFallbackDecimals(value: BigDecimal): Int = if (value.abs() < BigDecimal.ONE) 2 else 1
 
 internal fun computeRaw(
     formState: CalculatorForm,

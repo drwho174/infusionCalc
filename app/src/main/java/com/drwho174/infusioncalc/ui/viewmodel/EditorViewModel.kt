@@ -189,6 +189,8 @@ class EditorViewModel(
                 editedByUser = sourceScheme?.editedByUser ?: false,
                 schemeOrder = sourceScheme?.schemeOrder ?: base?.defaultScheme?.schemeOrder ?: 0,
                 roundingOverride = sourceScheme?.roundingOverride,
+                doseDecimals = sourceScheme?.doseDecimals,
+                rateDecimals = sourceScheme?.rateDecimals,
             )
         val selectedId = current.selectedPresetId ?: current.presets.firstOrNull()?.id
         val presets =

@@ -62,6 +62,8 @@ data class DoseScheme(
     val editedByUser: Boolean = false,
     val schemeOrder: Int = 0,
     val roundingOverride: Int? = null,
+    val doseDecimals: Int? = null,
+    val rateDecimals: Int? = null,
 ) {
     fun toEngine(): EngineScheme = EngineScheme(amountUnit = amountUnit, perKg = perKg, perTime = perTime)
 }

@@ -58,6 +58,8 @@ fun DoseSchemeEntity.toDomain(): DomainScheme =
         editedByUser = editedByUser,
         schemeOrder = schemeOrder,
         roundingOverride = roundingOverride,
+        doseDecimals = doseDecimals,
+        rateDecimals = rateDecimals,
     )
 
 fun ConcentrationPresetEntity.toDomain(): ConcentrationPreset =
@@ -110,6 +112,8 @@ fun DomainScheme.toEntity(): DoseSchemeEntity =
         editedByUser = editedByUser,
         schemeOrder = schemeOrder,
         roundingOverride = roundingOverride,
+        doseDecimals = doseDecimals,
+        rateDecimals = rateDecimals,
     )
 
 fun ConcentrationPreset.toEntity(): ConcentrationPresetEntity =

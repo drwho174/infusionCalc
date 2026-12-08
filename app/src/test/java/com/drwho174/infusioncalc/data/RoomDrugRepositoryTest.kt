@@ -135,6 +135,70 @@ class RoomDrugRepositoryTest {
     }
 
     @Test
+    fun `doseDecimals outside range is rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.save(
+                    drug(
+                        defaultSchemeId = "s1",
+                        schemes = listOf(scheme("s1", doseDecimals = -1)),
+                    ),
+                )
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.save(
+                    drug(
+                        defaultSchemeId = "s1",
+                        schemes = listOf(scheme("s1", doseDecimals = 7)),
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `rateDecimals outside range is rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.save(
+                    drug(
+                        defaultSchemeId = "s1",
+                        schemes = listOf(scheme("s1", rateDecimals = -1)),
+                    ),
+                )
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.save(
+                    drug(
+                        defaultSchemeId = "s1",
+                        schemes = listOf(scheme("s1", rateDecimals = 7)),
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `invalid precision does not write to dao`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.save(
+                    drug(
+                        defaultSchemeId = "s1",
+                        schemes = listOf(scheme("s1", doseDecimals = 7)),
+                    ),
+                )
+            }
+        }
+
+        assertNull(runBlocking { repository.getDrug("d1") })
+    }
+
+    @Test
     fun `preset update for empty scheme drug is allowed`() =
         runBlocking {
             val legacy = drug(defaultSchemeId = null, schemes = emptyList())
@@ -162,6 +226,8 @@ class RoomDrugRepositoryTest {
         id: String,
         order: Int = 0,
         drugId: String = "d1",
+        doseDecimals: Int? = null,
+        rateDecimals: Int? = null,
     ) = DoseScheme(
         id = id,
         drugId = drugId,
@@ -169,6 +235,8 @@ class RoomDrugRepositoryTest {
         perKg = false,
         perTime = TimeBase.PER_MINUTE,
         schemeOrder = order,
+        doseDecimals = doseDecimals,
+        rateDecimals = rateDecimals,
     )
 
     private fun preset(
