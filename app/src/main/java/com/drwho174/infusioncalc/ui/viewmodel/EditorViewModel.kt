@@ -29,12 +29,23 @@ data class EditorUiState(
     val timeBase: TimeBase = TimeBase.PER_MINUTE,
     val doseMin: String = "",
     val doseMax: String = "",
+    val doseMinError: Boolean = false,
+    val doseMaxError: Boolean = false,
+    val doseOrderError: Boolean = false,
     val notes: String = "",
     val presets: List<ConcentrationPreset> = emptyList(),
     val selectedPresetId: String? = null,
     val duplicateName: Boolean = false,
     val valid: Boolean = false,
 )
+
+private data class DoseRangeValidation(
+    val minError: Boolean,
+    val maxError: Boolean,
+    val orderError: Boolean,
+) {
+    val hasError: Boolean get() = minError || maxError || orderError
+}
 
 /**
  * Единый редактор препарата: дозирование, концентрации и заметки.
@@ -143,7 +154,10 @@ class EditorViewModel(
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     fun save(onSaved: (String) -> Unit) {
         val current = _state.value
-        if (!current.valid) return
+        // Повторная проверка по актуальным значениям: state.valid недостаточно,
+        // save() можно вызвать в обход задизейбленной кнопки.
+        val range = validateDoseRange(current.doseMin, current.doseMax)
+        if (!current.valid || range.hasError) return
 
         val base = existing
         val keptBuiltIn = base?.isBuiltIn == true
@@ -208,12 +222,36 @@ class EditorViewModel(
 
     private fun derive(state: EditorUiState): EditorUiState {
         val duplicate = isDuplicateName(state.name)
+        val range = validateDoseRange(state.doseMin, state.doseMax)
         val valid =
             state.name.isNotBlank() &&
                 !duplicate &&
                 state.presets.isNotEmpty() &&
-                state.presets.all { it.concentrationIn() != null }
-        return state.copy(duplicateName = duplicate, valid = valid)
+                state.presets.all { it.concentrationIn() != null } &&
+                !range.hasError
+        return state.copy(
+            duplicateName = duplicate,
+            doseMinError = range.minError,
+            doseMaxError = range.maxError,
+            doseOrderError = range.orderError,
+            valid = valid,
+        )
+    }
+
+    /**
+     * Пустая граница необязательна. Заданная граница должна быть положительной;
+     * при двух заданных границах минимум не может превышать максимум.
+     */
+    private fun validateDoseRange(
+        minText: String,
+        maxText: String,
+    ): DoseRangeValidation {
+        val min = minText.trim().takeIf { it.isNotEmpty() }?.toBigDecimalOrNull()
+        val max = maxText.trim().takeIf { it.isNotEmpty() }?.toBigDecimalOrNull()
+        val minError = minText.isNotBlank() && (min == null || min.signum() <= 0)
+        val maxError = maxText.isNotBlank() && (max == null || max.signum() <= 0)
+        val orderError = !minError && !maxError && min != null && max != null && min > max
+        return DoseRangeValidation(minError = minError, maxError = maxError, orderError = orderError)
     }
 
     /**

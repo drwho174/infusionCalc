@@ -174,6 +174,13 @@ fun EditorScreen(
                     value = state.doseMin,
                     onValueChange = viewModel::onDoseMinChange,
                     label = { Text(stringResource(R.string.range_from)) },
+                    isError = state.doseMinError,
+                    supportingText =
+                        if (state.doseMinError) {
+                            { Text(stringResource(R.string.dose_range_positive_error)) }
+                        } else {
+                            null
+                        },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f),
@@ -182,9 +189,24 @@ fun EditorScreen(
                     value = state.doseMax,
                     onValueChange = viewModel::onDoseMaxChange,
                     label = { Text(stringResource(R.string.range_to)) },
+                    isError = state.doseMaxError,
+                    supportingText =
+                        if (state.doseMaxError) {
+                            { Text(stringResource(R.string.dose_range_positive_error)) }
+                        } else {
+                            null
+                        },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f),
+                )
+            }
+            if (state.doseOrderError) {
+                Text(
+                    text = stringResource(R.string.dose_range_order_error),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
 

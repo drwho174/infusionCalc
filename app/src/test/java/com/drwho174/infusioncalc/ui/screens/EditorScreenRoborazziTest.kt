@@ -77,6 +77,37 @@ class EditorScreenRoborazziTest {
         composeRule.onRoot().captureRoboImage("src/test/screenshots/editor_screen_ru.png")
     }
 
+    @Test
+    fun editorShowsDoseRangeError() {
+        val drug = drug()
+        val viewModel = EditorViewModel(drug.id, FakeDrugRepository(listOf(drug)))
+
+        composeRule.setContent {
+            InfusionCalcTheme {
+                EditorScreen(
+                    viewModel = viewModel,
+                    onBack = {},
+                    onSaved = {},
+                    onCalculate = {},
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Concentrations").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.runOnIdle {
+            viewModel.onDoseMinChange("5")
+            viewModel.onDoseMaxChange("2")
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodesWithText("Range start cannot exceed range end")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+    }
+
     private fun drug() =
         Drug(
             id = "dopamine",

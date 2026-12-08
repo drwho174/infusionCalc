@@ -106,6 +106,8 @@
     <string name="time_base">Time base</string>
     <string name="per_minute">per minute</string>
     <string name="per_hour">per hour</string>
+    <string name="dose_range_positive_error">Value must be greater than zero</string>
+    <string name="dose_range_order_error">Range start cannot exceed range end</string>
     <string name="range_from">Range from</string>
     <string name="range_to">to</string>
     <string name="mass">Mass</string>

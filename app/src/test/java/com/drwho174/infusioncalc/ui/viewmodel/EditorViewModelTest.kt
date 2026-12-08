@@ -166,6 +166,178 @@ class EditorViewModelTest {
             assertNull(savedId)
         }
 
+    @Test
+    fun `empty dose bounds are allowed and saved as null`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Диапазон")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.valid)
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertNull(saved.doseMin)
+            assertNull(saved.doseMax)
+        }
+
+    @Test
+    fun `single equal and ascending dose bounds are allowed`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Диапазон")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+
+            viewModel.onDoseMinChange("1.5")
+            assertTrue(viewModel.state.value.valid)
+            viewModel.onDoseMaxChange("1.5")
+            assertTrue(viewModel.state.value.valid)
+            viewModel.onDoseMaxChange("2.5")
+            assertTrue(viewModel.state.value.valid)
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertEquals(0, BigDecimal("1.5").compareTo(saved.doseMin))
+            assertEquals(0, BigDecimal("2.5").compareTo(saved.doseMax))
+        }
+
+    @Test
+    fun `only max dose bound is allowed`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Диапазон")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+
+            viewModel.onDoseMaxChange("3.5")
+            assertTrue(viewModel.state.value.valid)
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertNull(saved.doseMin)
+            assertEquals(0, BigDecimal("3.5").compareTo(saved.doseMax))
+        }
+
+    @Test
+    fun `dose min greater than max blocks save`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Диапазон")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+
+            viewModel.onDoseMinChange("5")
+            viewModel.onDoseMaxChange("2")
+
+            assertFalse(viewModel.state.value.valid)
+            assertTrue(viewModel.state.value.doseOrderError)
+            assertFalse(viewModel.state.value.doseMinError)
+            assertFalse(viewModel.state.value.doseMaxError)
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertNull(savedId)
+            assertTrue(repository.observeDrugs().first().isEmpty())
+        }
+
+    @Test
+    fun `zero dose bounds are rejected`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Диапазон")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+
+            viewModel.onDoseMinChange("0")
+            assertFalse(viewModel.state.value.valid)
+            assertTrue(viewModel.state.value.doseMinError)
+
+            viewModel.onDoseMaxChange("0")
+            assertFalse(viewModel.state.value.valid)
+            assertTrue(viewModel.state.value.doseMaxError)
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+            assertNull(savedId)
+            assertTrue(repository.observeDrugs().first().isEmpty())
+        }
+
+    @Test
+    fun `invalid and negative input is rejected without changing the field`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository()
+            val viewModel = EditorViewModel(null, repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Диапазон")
+            viewModel.addPreset(BigDecimal("1"), AmountUnit.MG, BigDecimal("10"))
+
+            viewModel.onDoseMinChange("1")
+            viewModel.onDoseMinChange("-2")
+            viewModel.onDoseMinChange("−2")
+            assertEquals("1", viewModel.state.value.doseMin)
+            viewModel.onDoseMinChange("abc")
+            assertEquals("", viewModel.state.value.doseMin)
+            viewModel.onDoseMinChange("1")
+            assertTrue(viewModel.state.value.valid)
+
+            viewModel.onDoseMinChange(".")
+            assertEquals("0.", viewModel.state.value.doseMin)
+            assertTrue(viewModel.state.value.doseMinError)
+            assertFalse(viewModel.state.value.valid)
+        }
+
+    @Test
+    fun `prefilled invalid bounds block save and can be corrected`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtInWithRange("-1", "5")))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.valid)
+            assertTrue(viewModel.state.value.doseMinError)
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+            assertNull(savedId)
+
+            viewModel.onDoseMinChange("1")
+            assertTrue(viewModel.state.value.valid)
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertEquals("norepinephrine", savedId)
+            assertEquals(0, BigDecimal("1").compareTo(repository.getDrug("norepinephrine")!!.defaultScheme!!.doseMin))
+        }
+
+    private fun builtInWithRange(
+        min: String,
+        max: String,
+    ) = builtIn().copy(
+        schemes =
+            builtIn().schemes.map {
+                it.copy(doseMin = BigDecimal(min), doseMax = BigDecimal(max))
+            },
+    )
+
     private fun builtIn() =
         Drug(
             id = "norepinephrine",

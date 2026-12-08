@@ -106,6 +106,8 @@
     <string name="time_base">База времени</string>
     <string name="per_minute">в минуту</string>
     <string name="per_hour">в час</string>
+    <string name="dose_range_positive_error">Значение должно быть больше нуля</string>
+    <string name="dose_range_order_error">Начало диапазона не может быть больше конца</string>
     <string name="range_from">Диапазон от</string>
     <string name="range_to">до</string>
     <string name="mass">Масса</string>
