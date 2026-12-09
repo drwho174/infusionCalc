@@ -12,6 +12,7 @@ import java.math.BigDecimal
 class WeightStore {
     private val _weight = MutableStateFlow<BigDecimal?>(null)
     val weight: StateFlow<BigDecimal?> = _weight.asStateFlow()
+    private var activeDrugId: String? = null
 
     fun set(value: BigDecimal?) {
         _weight.value = value?.takeIf { it.signum() > 0 }
@@ -19,5 +20,17 @@ class WeightStore {
 
     fun clear() {
         _weight.value = null
+    }
+
+    /**
+     * Вес относится к текущему препарату: при переходе к другому препарату
+     * он сбрасывается, чтобы не использовать вес предыдущего расчёта.
+     * Повторное открытие того же препарата вес сохраняет.
+     */
+    fun onDrugOpened(drugId: String) {
+        if (activeDrugId != null && activeDrugId != drugId) {
+            _weight.value = null
+        }
+        activeDrugId = drugId
     }
 }

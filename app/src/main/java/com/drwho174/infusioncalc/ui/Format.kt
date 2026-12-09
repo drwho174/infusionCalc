@@ -15,13 +15,27 @@ fun BigDecimal?.display(): String {
 }
 
 /** Оставляет цифры и один десятичный разделитель (запятая → точка). */
-fun normalizeDecimalInputOrNull(raw: String): String? {
+fun normalizeDecimalInputOrNull(
+    raw: String,
+    maxFractionDigits: Int? = null,
+): String? {
     if (raw.any { it == '-' || it == '−' || it == '–' }) return null
+    return buildNormalizedInput(raw, maxFractionDigits)
+}
+
+private fun buildNormalizedInput(
+    raw: String,
+    maxFractionDigits: Int?,
+): String? {
     val sb = StringBuilder()
     var separator = false
+    var fractionDigits = 0
     for (ch in raw) {
         when {
-            ch.isDigit() -> sb.append(ch)
+            ch.isDigit() -> {
+                fractionDigits =
+                    appendDigit(sb, ch, separator, fractionDigits, maxFractionDigits) ?: return null
+            }
             (ch == '.' || ch == ',') && !separator -> {
                 separator = true
                 // Разделитель в начале строки (например, ".5") не должен терять
@@ -32,6 +46,18 @@ fun normalizeDecimalInputOrNull(raw: String): String? {
         }
     }
     return sb.toString()
+}
+
+private fun appendDigit(
+    sb: StringBuilder,
+    digit: Char,
+    separator: Boolean,
+    fractionDigits: Int,
+    maxFractionDigits: Int?,
+): Int? {
+    if (separator && maxFractionDigits != null && fractionDigits >= maxFractionDigits) return null
+    sb.append(digit)
+    return if (separator) fractionDigits + 1 else fractionDigits
 }
 
 fun amountUnitLabel(

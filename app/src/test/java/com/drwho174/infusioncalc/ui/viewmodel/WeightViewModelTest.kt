@@ -60,4 +60,16 @@ class WeightViewModelTest {
         assertEquals("70.5", viewModel.state.value.text)
         assertTrue(viewModel.state.value.valid)
     }
+
+    @Test
+    fun `clear removes committed weight and resets field`() {
+        val store = WeightStore().apply { set(BigDecimal("70")) }
+        val viewModel = WeightViewModel(store)
+
+        viewModel.clear()
+
+        assertNull(store.weight.value)
+        assertEquals("", viewModel.state.value.text)
+        assertFalse(viewModel.state.value.valid)
+    }
 }

@@ -41,6 +41,39 @@ class CalculatorTitrationTest {
     }
 
     @Test
+    fun `immediate dose titration uses current form source`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(drug(step = "0.5"))
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("1")
+            viewModel.titrateUp()
+            advanceUntilIdle()
+
+            assertEquals(InputSource.DOSE, viewModel.state.value.source)
+            assertDecimal("1.5", viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `immediate rate titration uses current form source`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(drug(step = "0.5"))
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("15")
+            viewModel.titrateUp()
+            advanceUntilIdle()
+
+            assertEquals(InputSource.RATE, viewModel.state.value.source)
+            assertDecimal("1.5", viewModel.state.value.doseValue)
+            assertDecimal("22.5", viewModel.state.value.rateValue)
+            job.cancel()
+        }
+
+    @Test
     fun `dose mode increases by one step`() =
         runTest(dispatcher) {
             val viewModel = viewModel(drug(step = "0.5"))

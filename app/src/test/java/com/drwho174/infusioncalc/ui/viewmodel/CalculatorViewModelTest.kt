@@ -237,6 +237,93 @@ class CalculatorViewModelTest {
         }
 
     @Test
+    fun `dose input with more than four decimals is rejected`() =
+        runTest(dispatcher) {
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    FakeDrugRepository(listOf(drug())),
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("1.23456")
+            advanceUntilIdle()
+
+            assertEquals("", viewModel.state.value.displayDose)
+            assertNull(viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `rate input with more than four decimals is rejected`() =
+        runTest(dispatcher) {
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    FakeDrugRepository(listOf(drug())),
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("18.51756")
+            advanceUntilIdle()
+
+            assertEquals("", viewModel.state.value.displayRate)
+            assertNull(viewModel.state.value.rateValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `four decimal dose stays exact in raw calculation`() =
+        runTest(dispatcher) {
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    FakeDrugRepository(listOf(drug())),
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("1.2345")
+            advanceUntilIdle()
+
+            assertEquals("1.2345", viewModel.state.value.displayDose)
+            assertEquals(0, BigDecimal("1.2345").compareTo(viewModel.state.value.doseValue))
+            assertEquals(0, BigDecimal("18.5175").compareTo(viewModel.state.value.rateValue))
+            job.cancel()
+        }
+
+    @Test
+    fun `accepted dose is not truncated after rejected fifth digit`() =
+        runTest(dispatcher) {
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    FakeDrugRepository(listOf(drug())),
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("1.2345")
+            advanceUntilIdle()
+            viewModel.onDoseChange("1.23456")
+            advanceUntilIdle()
+
+            assertEquals("1.2345", viewModel.state.value.displayDose)
+            assertEquals(0, BigDecimal("1.2345").compareTo(viewModel.state.value.doseValue))
+            job.cancel()
+        }
+
+    @Test
     fun `dose above range is flagged`() =
         runTest(dispatcher) {
             val viewModel =

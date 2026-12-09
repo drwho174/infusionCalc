@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import com.drwho174.infusioncalc.domain.WeightStore
 import com.drwho174.infusioncalc.domain.model.ConcentrationMode
 import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
@@ -97,6 +98,17 @@ class CalculatorHardLimitUiTest {
         show(drug(maxDose = "5"), dose = "10")
 
         composeRule.onAllNodesWithText("150", substring = true).assertCountEquals(2)
+    }
+
+    @Test
+    fun `dose field rejects fifth fractional digit`() {
+        show(drug(), dose = "1.2345")
+
+        composeRule.onNodeWithText("1.2345").performTextReplacement("1.23456")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("1.2345").assertExists()
+        composeRule.onNodeWithText("1.23456").assertDoesNotExist()
     }
 
     private fun show(

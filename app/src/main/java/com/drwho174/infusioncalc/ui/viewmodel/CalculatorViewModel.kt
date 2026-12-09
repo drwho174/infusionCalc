@@ -29,6 +29,8 @@ import java.util.UUID
 
 enum class InputSource { DOSE, RATE }
 
+private const val MAX_INPUT_DECIMALS = 4
+
 data class CalculatorUiState(
     val isLoaded: Boolean = false,
     val drug: Drug? = null,
@@ -67,6 +69,10 @@ class CalculatorViewModel(
 ) : ViewModel() {
     private val form = MutableStateFlow(CalculatorForm())
 
+    init {
+        weightStore.onDrugOpened(drugId)
+    }
+
     val state: StateFlow<CalculatorUiState> =
         combine(
             repository.observeDrug(drugId),
@@ -79,13 +85,13 @@ class CalculatorViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalculatorUiState())
 
     fun onDoseChange(raw: String) {
-        normalizeDecimalInputOrNull(raw)?.let { text ->
+        normalizeDecimalInputOrNull(raw, MAX_INPUT_DECIMALS)?.let { text ->
             form.update { it.copy(source = InputSource.DOSE, doseText = text) }
         }
     }
 
     fun onRateChange(raw: String) {
-        normalizeDecimalInputOrNull(raw)?.let { text ->
+        normalizeDecimalInputOrNull(raw, MAX_INPUT_DECIMALS)?.let { text ->
             form.update { it.copy(source = InputSource.RATE, rateText = text) }
         }
     }
@@ -96,13 +102,14 @@ class CalculatorViewModel(
 
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
     private fun titrate(direction: Int) {
+        val formState = form.value
         val current = state.value
         val scheme = current.scheme ?: return
         val step = scheme.titrationStep?.takeIf { it.signum() > 0 } ?: return
         val delta = step.multiply(BigDecimal(direction))
-        when (current.source) {
+        when (formState.source) {
             InputSource.DOSE -> {
-                val dose = form.value.doseText.toBigDecimalOrNull() ?: return
+                val dose = formState.doseText.toBigDecimalOrNull() ?: return
                 val nextDose = dose.add(delta)
                 if (nextDose.signum() <= 0) return
                 form.update {
@@ -114,7 +121,7 @@ class CalculatorViewModel(
             }
 
             InputSource.RATE -> {
-                val rate = form.value.rateText.toBigDecimalOrNull() ?: return
+                val rate = formState.rateText.toBigDecimalOrNull() ?: return
                 val concentration = current.concentration ?: return
                 val engineScheme = scheme.toEngine()
                 val dose =

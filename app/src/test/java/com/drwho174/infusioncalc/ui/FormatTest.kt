@@ -67,4 +67,22 @@ class FormatTest {
         assertNull(normalizeDecimalInputOrNull("−0.5"))
         assertNull(normalizeDecimalInputOrNull("–5"))
     }
+
+    @Test
+    fun `normalize decimal input limits fractional digits`() {
+        assertEquals("0.1234", normalizeDecimalInputOrNull("0.1234", maxFractionDigits = 4))
+        assertEquals("0.1234", normalizeDecimalInputOrNull("0,1234", maxFractionDigits = 4))
+        assertEquals("1234.5", normalizeDecimalInputOrNull("1234.5", maxFractionDigits = 4))
+        assertEquals("0.", normalizeDecimalInputOrNull(".", maxFractionDigits = 4))
+        assertEquals("0.", normalizeDecimalInputOrNull("0,", maxFractionDigits = 4))
+        assertEquals("", normalizeDecimalInputOrNull("", maxFractionDigits = 4))
+        assertNull(normalizeDecimalInputOrNull("0.12345", maxFractionDigits = 4))
+        assertNull(normalizeDecimalInputOrNull("0,12345", maxFractionDigits = 4))
+        assertNull(normalizeDecimalInputOrNull("0.12345abc", maxFractionDigits = 4))
+    }
+
+    @Test
+    fun `normalize decimal input without limit keeps long fraction`() {
+        assertEquals("0.123456", normalizeDecimalInputOrNull("0.123456"))
+    }
 }

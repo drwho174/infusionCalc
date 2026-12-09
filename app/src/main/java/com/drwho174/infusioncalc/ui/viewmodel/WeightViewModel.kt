@@ -41,6 +41,12 @@ class WeightViewModel(
         weightStore.set(weight)
     }
 
+    /** Удаляет сохранённый вес; поле возвращается в пустое состояние. */
+    fun clear() {
+        weightStore.clear()
+        _state.value = WeightUiState()
+    }
+
     private companion object {
         val MAX_WEIGHT: BigDecimal = BigDecimal("300")
     }

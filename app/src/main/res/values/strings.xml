@@ -20,13 +20,17 @@
 
     <!-- weight -->
     <string name="weight_title">Patient weight</string>
-    <string name="weight_subtitle">Enter the weight once — it applies to all drugs</string>
+    <string name="weight_subtitle">Enter the patient\'s weight — it applies until you switch to another drug</string>
     <string name="weight_label">Weight, kg</string>
     <string name="edit_weight">Edit weight</string>
     <string name="weight_button_value">%1$s kg</string>
     <string name="weight_hint">e.g. 70</string>
     <string name="weight_invalid">Enter a valid number</string>
     <string name="weight_continue">Continue</string>
+    <string name="weight_clear">Clear weight</string>
+    <string name="weight_clear_title">Clear weight?</string>
+    <string name="weight_clear_body">The saved weight will be removed. Per-kg calculations will require a new weight.</string>
+    <string name="weight_clear_confirm">Clear</string>
     <string name="weight_note">Weight is not stored on the device.</string>
 
     <!-- catalog -->
