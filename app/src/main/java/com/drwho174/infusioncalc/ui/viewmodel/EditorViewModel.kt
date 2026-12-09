@@ -9,6 +9,7 @@ import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.model.DrugClass
 import com.drwho174.infusioncalc.domain.model.Verification
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
+import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
@@ -24,6 +25,9 @@ import java.util.UUID
 data class EditorUiState(
     val isLoaded: Boolean = false,
     val isEditing: Boolean = false,
+    val isSaving: Boolean = false,
+    val editionConflict: Boolean = false,
+    val revisionConflict: Boolean = false,
     val name: String = "",
     val unit: AmountUnit = AmountUnit.MCG,
     val perKg: Boolean = false,
@@ -49,11 +53,16 @@ private data class DoseRangeValidation(
     val hasError: Boolean get() = minError || maxError || orderError
 }
 
+private data class EditableDrug(
+    val drug: Drug?,
+    val editionConflict: Boolean,
+)
+
 /**
  * Единый редактор препарата: дозирование, концентрации и заметки.
- * Правка встроенного препарата сохраняется **на месте**: копия с тем же
- * названием создавала бы дубликат в списке (баг FR-CUSTOM-06).
- * От перезаписи сидом правку защищает [revision] > 1 (см. [CatalogSeeder]).
+ * Нетронутый встроенный препарат при первом сохранении превращается в
+ * пользовательскую редакцию (`derivedFromId`); legacy-редакция (`revision > 1`)
+ * сохраняется на месте. От перезаписи сидом правку защищает `revision`.
  */
 @Suppress("TooManyFunctions")
 class EditorViewModel(
@@ -69,9 +78,37 @@ class EditorViewModel(
     init {
         viewModelScope.launch {
             val loaded = initialDrugId?.let { repository.getDrug(it) }
-            existing = loaded
             existingDrugs = repository.observeDrugs().first()
-            _state.value = if (loaded != null) prefilled(loaded) else derive(EditorUiState(isLoaded = true))
+            val editable = resolveEditable(loaded)
+            existing = editable.drug
+            _state.value =
+                if (editable.drug != null) {
+                    prefilled(editable.drug, editable.editionConflict)
+                } else {
+                    derive(EditorUiState(isLoaded = true))
+                }
+        }
+    }
+
+    /**
+     * Нетронутый встроенный препарат при первом редактировании превращается
+     * в пользовательскую копию. Если копия уже есть, открывается она.
+     * Несколько копий — неоднозначность: ничего не выбираем и блокируем сохранение.
+     * Legacy-редакция (revision > 1) продолжает редактироваться на месте.
+     */
+    private fun resolveEditable(loaded: Drug?): EditableDrug =
+        when {
+            loaded == null -> EditableDrug(null, editionConflict = false)
+            !loaded.isBuiltIn || loaded.revision > 1 -> EditableDrug(loaded, editionConflict = false)
+            else -> resolveCopies(loaded)
+        }
+
+    private fun resolveCopies(loaded: Drug): EditableDrug {
+        val copies = existingDrugs.filter { it.derivedFromId == loaded.id }
+        return when (copies.size) {
+            0 -> EditableDrug(loaded, editionConflict = false)
+            1 -> EditableDrug(copies.single(), editionConflict = false)
+            else -> EditableDrug(loaded, editionConflict = true)
         }
     }
 
@@ -160,8 +197,12 @@ class EditorViewModel(
         // save() можно вызвать в обход задизейбленной кнопки.
         val range = validateDoseRange(current.doseMin, current.doseMax)
         if (!current.valid || range.hasError) return
+        if (current.isSaving) return
+        _state.value = _state.value.copy(isSaving = true, saveError = false)
 
         val base = existing
+        val isUntouchedBuiltIn = base?.isBuiltIn == true && base.revision <= 1
+        val existingUserDrug = base?.takeIf { !it.isBuiltIn }
         val keptBuiltIn = base?.isBuiltIn == true
         val id = base?.id ?: UUID.randomUUID().toString()
 
@@ -208,7 +249,7 @@ class EditorViewModel(
             } else {
                 listOf(editedScheme)
             }
-        val drug =
+        val draft =
             Drug(
                 id = id,
                 nameRu = current.name.trim(),
@@ -228,23 +269,58 @@ class EditorViewModel(
                 schemes = schemes,
                 presets = presets,
             )
+        // Нетронутый встроенный препарат не перезаписываем: repository
+        // атомарно решит, создать копию или обновить существующую.
+        // Legacy-редакция (revision > 1) сохраняется на месте.
         _state.value = _state.value.copy(saveError = false)
         viewModelScope.launch {
             try {
-                repository.save(drug)
+                if (isUntouchedBuiltIn) {
+                    val sourceId = base.id
+                    when (val result = repository.saveUserEdition(sourceId, draft)) {
+                        is EditionSaveResult.Saved -> notifySaved(onSaved, result.drug.id)
+                        EditionSaveResult.Conflict ->
+                            _state.value =
+                                _state.value.copy(
+                                    editionConflict = true,
+                                    valid = false,
+                                )
+                    }
+                } else if (existingUserDrug != null) {
+                    when (val result = repository.saveExistingUserEdition(draft, existingUserDrug.revision)) {
+                        is EditionSaveResult.Saved -> notifySaved(onSaved, result.drug.id)
+                        EditionSaveResult.Conflict ->
+                            _state.value =
+                                _state.value.copy(
+                                    revisionConflict = true,
+                                    valid = false,
+                                )
+                    }
+                } else {
+                    repository.save(draft)
+                    notifySaved(onSaved, draft.id)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(saveError = true)
-                return@launch
+            } finally {
+                _state.value = _state.value.copy(isSaving = false)
             }
-            try {
-                onSaved(drug.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Ошибка навигации не является ошибкой сохранения.
-            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun notifySaved(
+        onSaved: (String) -> Unit,
+        savedId: String,
+    ) {
+        try {
+            onSaved(savedId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ошибка навигации не является ошибкой сохранения.
         }
     }
 
@@ -256,7 +332,9 @@ class EditorViewModel(
         val duplicate = isDuplicateName(state.name)
         val range = validateDoseRange(state.doseMin, state.doseMax)
         val valid =
-            state.name.isNotBlank() &&
+            !state.editionConflict &&
+                !state.revisionConflict &&
+                state.name.isNotBlank() &&
                 !duplicate &&
                 state.presets.isNotEmpty() &&
                 state.presets.all { it.concentrationIn() != null } &&
@@ -307,13 +385,17 @@ class EditorViewModel(
         }
     }
 
-    private fun prefilled(drug: Drug): EditorUiState {
+    private fun prefilled(
+        drug: Drug,
+        editionConflict: Boolean = false,
+    ): EditorUiState {
         val scheme = drug.defaultScheme
         val defaultPreset = drug.defaultPreset
         return derive(
             EditorUiState(
                 isLoaded = true,
                 isEditing = true,
+                editionConflict = editionConflict,
                 name = drug.nameRu,
                 unit = scheme?.amountUnit ?: AmountUnit.MCG,
                 perKg = scheme?.perKg ?: false,

@@ -122,7 +122,18 @@ private fun CalculatorContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(drug.localizedName(isEnglishUi()), maxLines = 1) },
+                title = {
+                    val name = drug.localizedName(isEnglishUi())
+                    Text(
+                        text =
+                            if (drug.derivedFromId != null) {
+                                "$name · ${stringResource(R.string.user_edition_badge)}"
+                            } else {
+                                name
+                            },
+                        maxLines = 1,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

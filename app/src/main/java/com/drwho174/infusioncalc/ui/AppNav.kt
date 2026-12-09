@@ -29,6 +29,8 @@ import com.drwho174.infusioncalc.ui.navigation.TciKey
 import com.drwho174.infusioncalc.ui.navigation.TciModelsKey
 import com.drwho174.infusioncalc.ui.navigation.WeightKey
 import com.drwho174.infusioncalc.ui.navigation.navSerializersModule
+import com.drwho174.infusioncalc.ui.navigation.openCalculatorAfterEditorSave
+import com.drwho174.infusioncalc.ui.navigation.returnToCatalogAfterEditorSave
 import com.drwho174.infusioncalc.ui.screens.CalculatorScreen
 import com.drwho174.infusioncalc.ui.screens.CatalogScreen
 import com.drwho174.infusioncalc.ui.screens.DisclaimerScreen
@@ -137,24 +139,10 @@ fun AppNav(
                             },
                         onBack = { backStack.removeLastOrNull() },
                         onCalculate = { savedId ->
-                            backStack.removeLastOrNull() // закрыть редактор
-                            val top = backStack.lastOrNull()
-                            if (top !is CalculatorKey || top.drugId != savedId) {
-                                backStack.add(CalculatorKey(savedId))
-                            }
+                            backStack.openCalculatorAfterEditorSave(savedId)
                         },
-                        onSaved = { savedId ->
-                            backStack.removeLastOrNull() // закрыть редактор
-                            val editedId = key.drugId
-                            // Правка встроенного препарата сохраняется копией в «Мои»:
-                            // перенаправляем экран расчёта на новую карточку.
-                            if (editedId != null && editedId != savedId) {
-                                val top = backStack.lastOrNull()
-                                if (top is CalculatorKey && top.drugId == editedId) {
-                                    backStack.removeLastOrNull()
-                                    backStack.add(CalculatorKey(savedId))
-                                }
-                            }
+                        onSaved = { _ ->
+                            backStack.returnToCatalogAfterEditorSave()
                         },
                     )
                 }

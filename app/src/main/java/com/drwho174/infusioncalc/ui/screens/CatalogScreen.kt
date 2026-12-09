@@ -553,6 +553,15 @@ private fun DrugListItem(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f).padding(vertical = 14.dp),
         )
+        if (drug.derivedFromId != null) {
+            Text(
+                text = stringResource(R.string.user_edition_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
         onRemove?.let { remove ->
             IconButton(onClick = remove) {
                 Icon(

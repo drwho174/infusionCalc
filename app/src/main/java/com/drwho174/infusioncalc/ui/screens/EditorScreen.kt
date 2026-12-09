@@ -276,11 +276,25 @@ fun EditorScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            if (state.editionConflict) {
+                Text(
+                    text = stringResource(R.string.edition_conflict),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (state.revisionConflict) {
+                Text(
+                    text = stringResource(R.string.revision_conflict),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
 
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = { viewModel.save(onSaved) },
-                enabled = state.valid,
+                enabled = state.valid && !state.isSaving,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
                 Text(stringResource(R.string.save))
@@ -289,7 +303,7 @@ fun EditorScreen(
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { viewModel.save(onCalculate) },
-                    enabled = state.valid,
+                    enabled = state.valid && !state.isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.to_calc))

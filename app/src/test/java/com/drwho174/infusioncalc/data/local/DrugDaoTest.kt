@@ -6,6 +6,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,6 +115,27 @@ class DrugDaoTest {
             assertEquals(true, loaded.editedByUser)
         }
 
+    @Test
+    fun `saveWithDetails rolls back drug when related write fails`() =
+        runBlocking {
+            dao.saveWithDetails(drug("d1"), schemes("s1"), presets("p1"))
+
+            val failure =
+                runCatching {
+                    dao.saveWithDetails(
+                        drug("d2"),
+                        schemes("s2", drugId = "d2"),
+                        presets("p2", drugId = "missing"),
+                    )
+                }
+
+            assertTrue(failure.isFailure)
+            assertNull(dao.getDrug("d2"))
+            assertNotNull(dao.getDrug("d1"))
+            assertEquals(listOf("s1"), dao.getDrug("d1")!!.schemes.map { it.id })
+            assertEquals(listOf("p1"), dao.getDrug("d1")!!.presets.map { it.id })
+        }
+
     private fun drug(id: String) =
         DrugEntity(
             id = id,
@@ -133,39 +156,43 @@ class DrugDaoTest {
             archived = false,
         )
 
-    private fun schemes(id: String) =
-        listOf(
-            DoseSchemeEntity(
-                id = id,
-                drugId = "d1",
-                amountUnit = "MCG",
-                perKg = false,
-                perTime = "PER_MINUTE",
-                indication = null,
-                doseMin = "0.1",
-                doseMax = "1",
-                titrationStep = null,
-                maxDose = null,
-                maxRate = null,
-                editedByUser = false,
-                schemeOrder = 0,
-                roundingOverride = null,
-            ),
-        )
+    private fun schemes(
+        id: String,
+        drugId: String = "d1",
+    ) = listOf(
+        DoseSchemeEntity(
+            id = id,
+            drugId = drugId,
+            amountUnit = "MCG",
+            perKg = false,
+            perTime = "PER_MINUTE",
+            indication = null,
+            doseMin = "0.1",
+            doseMax = "1",
+            titrationStep = null,
+            maxDose = null,
+            maxRate = null,
+            editedByUser = false,
+            schemeOrder = 0,
+            roundingOverride = null,
+        ),
+    )
 
-    private fun presets(id: String) =
-        listOf(
-            ConcentrationPresetEntity(
-                id = id,
-                drugId = "d1",
-                mode = "MASS_VOLUME",
-                amount = "4",
-                amountUnit = "MG",
-                volumeMl = "1000",
-                ampouleConcentration = null,
-                ampouleVolumeMl = null,
-                isDefault = true,
-                label = null,
-            ),
-        )
+    private fun presets(
+        id: String,
+        drugId: String = "d1",
+    ) = listOf(
+        ConcentrationPresetEntity(
+            id = id,
+            drugId = drugId,
+            mode = "MASS_VOLUME",
+            amount = "4",
+            amountUnit = "MG",
+            volumeMl = "1000",
+            ampouleConcentration = null,
+            ampouleVolumeMl = null,
+            isDefault = true,
+            label = null,
+        ),
+    )
 }

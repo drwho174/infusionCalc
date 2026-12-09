@@ -9,6 +9,7 @@ import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
+@Suppress("TooManyFunctions")
 abstract class DrugDao {
     @Transaction
     @Query("SELECT * FROM drugs WHERE archived = 0 ORDER BY nameRu COLLATE NOCASE")
@@ -21,6 +22,10 @@ abstract class DrugDao {
     @Transaction
     @Query("SELECT * FROM drugs WHERE id = :id")
     abstract suspend fun getDrug(id: String): DrugWithDetails?
+
+    @Transaction
+    @Query("SELECT * FROM drugs WHERE archived = 0")
+    abstract suspend fun getAllDrugs(): List<DrugWithDetails>
 
     @Upsert
     abstract suspend fun insertDrug(drug: DrugEntity)

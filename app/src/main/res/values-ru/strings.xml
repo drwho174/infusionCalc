@@ -35,6 +35,9 @@
 
     <!-- catalog -->
     <string name="catalog_title">Препараты</string>
+    <string name="user_edition_badge">Моя редакция</string>
+    <string name="edition_conflict">У этого препарата несколько пользовательских копий. Устраните неоднозначность перед редактированием.</string>
+    <string name="revision_conflict">Препарат изменён другим редактором. Откройте карточку заново перед сохранением.</string>
     <string name="catalog_search">Поиск по названию</string>
     <string name="empty_all_title">Каталог пока пуст</string>
     <string name="empty_body">Добавьте препарат с нужной концентрацией и единицами дозы</string>

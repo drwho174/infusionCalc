@@ -4,6 +4,9 @@ import com.drwho174.infusioncalc.domain.model.ConcentrationMode
 import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.Drug
+import com.drwho174.infusioncalc.domain.model.Verification
+import com.drwho174.infusioncalc.domain.model.toUserEdition
+import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import com.drwho174.infusioncalc.testutil.FakeDrugRepository
@@ -20,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,7 +47,7 @@ class EditorViewModelTest {
     }
 
     @Test
-    fun `editing a built-in drug updates it in place without a duplicate`() =
+    fun `editing a built-in drug creates a user copy and keeps the original`() =
         runTest(dispatcher) {
             val repository = FakeDrugRepository(listOf(builtIn()))
             val viewModel = EditorViewModel("norepinephrine", repository)
@@ -54,32 +58,240 @@ class EditorViewModelTest {
             viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            assertEquals("norepinephrine", savedId)
-            val drugs = repository.observeDrugs().first()
-            assertEquals("editing must not add a second row", 1, drugs.size)
-            val updated = drugs.single()
-            assertTrue(updated.isBuiltIn)
-            assertNull(updated.derivedFromId)
-            assertEquals(2, updated.revision)
+            assertNotNull(savedId)
+            val original = repository.getDrug("norepinephrine")!!
+            val copy = repository.getDrug(savedId!!)!!
+            assertTrue(original.isBuiltIn)
+            assertEquals(1, original.revision)
+            assertNull(original.derivedFromId)
+            assertEquals(listOf("s1"), original.schemes.map { it.id })
+            assertEquals(listOf("p1"), original.presets.map { it.id })
+            assertFalse(copy.isBuiltIn)
+            assertEquals("norepinephrine", copy.derivedFromId)
+            assertEquals(1, copy.revision)
+            assertEquals(Verification.USER, copy.verification)
+            assertEquals(2, repository.observeDrugs().first().size)
         }
 
     @Test
-    fun `editing the same built-in twice keeps a single row`() =
+    fun `editing the same built-in twice opens and updates the existing copy`() =
         runTest(dispatcher) {
             val repository = FakeDrugRepository(listOf(builtIn()))
+            var copyId: String? = null
+            EditorViewModel("norepinephrine", repository).apply {
+                advanceUntilIdle()
+                save { copyId = it }
+            }
+            advanceUntilIdle()
 
-            EditorViewModel("norepinephrine", repository).apply {
-                advanceUntilIdle()
-                save { }
-            }
+            val second = EditorViewModel("norepinephrine", repository)
             advanceUntilIdle()
-            EditorViewModel("norepinephrine", repository).apply {
-                advanceUntilIdle()
-                save { }
-            }
+            assertTrue(second.state.value.isEditing)
+            second.onNameChange("Норадреналин 2")
+            second.save { }
             advanceUntilIdle()
+
+            val drugs = repository.observeDrugs().first()
+            assertEquals(2, drugs.size)
+            val copy = drugs.single { it.derivedFromId == "norepinephrine" }
+            assertEquals(copyId, copy.id)
+            assertEquals("norepinephrine", copy.derivedFromId)
+            assertEquals("Норадреналин 2", copy.nameRu)
+            assertEquals(2, copy.revision)
+            assertEquals("Норадреналин", drugs.single { it.isBuiltIn }.nameRu)
+        }
+
+    @Test
+    fun `multiple copies block editing instead of choosing one`() =
+        runTest(dispatcher) {
+            val original = builtIn()
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        original,
+                        original.toUserEdition(newId = "copy-1"),
+                        original.toUserEdition(newId = "copy-2"),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.editionConflict)
+            assertFalse(viewModel.state.value.valid)
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertNull(savedId)
+            assertEquals(3, repository.observeDrugs().first().size)
+        }
+
+    @Test
+    fun `legacy edited built-in is updated in place`() =
+        runTest(dispatcher) {
+            val legacy = builtIn().copy(revision = 2)
+            val repository = FakeDrugRepository(listOf(legacy))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Legacy")
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertEquals("norepinephrine", savedId)
+            val saved = repository.getDrug("norepinephrine")!!
+            assertTrue(saved.isBuiltIn)
+            assertEquals("Legacy", saved.nameRu)
+            assertEquals(3, saved.revision)
+            assertNull(saved.derivedFromId)
+            assertEquals(1, repository.observeDrugs().first().size)
+        }
+
+    @Test
+    fun `cancel without save does not create a copy`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("Не сохранять")
 
             assertEquals(1, repository.observeDrugs().first().size)
+            assertTrue(repository.getDrug("norepinephrine")!!.isBuiltIn)
+        }
+
+    @Test
+    fun `double save creates one copy and calls onSaved once`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            var calls = 0
+
+            viewModel.save { calls++ }
+            viewModel.save { calls++ }
+            advanceUntilIdle()
+
+            assertEquals(1, calls)
+            assertEquals(2, repository.observeDrugs().first().size)
+            assertFalse(viewModel.state.value.isSaving)
+        }
+
+    @Test
+    fun `copy created after editor opened is updated instead of duplicated`() =
+        runTest(dispatcher) {
+            val original = builtIn()
+            val repository = FakeDrugRepository(listOf(original))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            val created = repository.saveUserEdition("norepinephrine", original)
+            val externalId = (created as EditionSaveResult.Saved).drug.id
+            viewModel.onNameChange("Копия")
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertEquals(externalId, savedId)
+            val drugs = repository.observeDrugs().first()
+            assertEquals(2, drugs.size)
+            val copy = drugs.single { it.derivedFromId == "norepinephrine" }
+            assertEquals("Копия", copy.nameRu)
+            assertEquals(2, copy.revision)
+            assertEquals("Норадреналин", drugs.single { it.isBuiltIn }.nameRu)
+        }
+
+    @Test
+    fun `multiple copies created after editor opened block save`() =
+        runTest(dispatcher) {
+            val original = builtIn()
+            val repository = FakeDrugRepository(listOf(original))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            repository.save(original.toUserEdition(newId = "copy-1"))
+            repository.save(original.toUserEdition(newId = "copy-2"))
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertNull(savedId)
+            assertTrue(viewModel.state.value.editionConflict)
+            assertFalse(viewModel.state.value.isSaving)
+            assertEquals(3, repository.observeDrugs().first().size)
+        }
+
+    @Test
+    fun `save failure resets isSaving`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn())).apply { failSave = true }
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.save { }
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.saveError)
+            assertFalse(viewModel.state.value.isSaving)
+            assertEquals(1, repository.observeDrugs().first().size)
+        }
+
+    @Test
+    fun `stale copy editor conflicts instead of overwriting newer save`() =
+        runTest(dispatcher) {
+            val original = builtIn()
+            val repository = FakeDrugRepository(listOf(original))
+            val created =
+                repository.saveUserEdition("norepinephrine", original) as EditionSaveResult.Saved
+            val copyId = created.drug.id
+            val first = EditorViewModel(copyId, repository)
+            val stale = EditorViewModel(copyId, repository)
+            advanceUntilIdle()
+            first.onNameChange("Первая версия")
+            stale.onNameChange("Устаревшая версия")
+
+            var firstSaved: String? = null
+            first.save { firstSaved = it }
+            advanceUntilIdle()
+            var staleSaved: String? = null
+            stale.save { staleSaved = it }
+            advanceUntilIdle()
+
+            assertEquals(copyId, firstSaved)
+            assertNull(staleSaved)
+            assertTrue(stale.state.value.revisionConflict)
+            assertEquals("Устаревшая версия", stale.state.value.name)
+            assertEquals("Первая версия", repository.getDrug(copyId)!!.nameRu)
+            assertEquals(2, repository.getDrug(copyId)!!.revision)
+        }
+
+    @Test
+    fun `copy appearing after editor open returns conflict without new copy`() =
+        runTest(dispatcher) {
+            val original = builtIn()
+            val repository = FakeDrugRepository(listOf(original))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            repository.save(original.toUserEdition(newId = "external-copy"))
+            viewModel.onNameChange("Мои правки")
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertNull(savedId)
+            assertTrue(viewModel.state.value.editionConflict)
+            assertEquals("Мои правки", viewModel.state.value.name)
+            assertFalse(viewModel.state.value.isSaving)
+            assertEquals(2, repository.observeDrugs().first().size)
+            assertEquals(
+                "external-copy",
+                repository
+                    .observeDrugs()
+                    .first()
+                    .single { it.derivedFromId == "norepinephrine" }
+                    .id,
+            )
         }
 
     @Test
@@ -327,8 +539,12 @@ class EditorViewModelTest {
             viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            assertEquals("norepinephrine", savedId)
-            assertEquals(0, BigDecimal("1").compareTo(repository.getDrug("norepinephrine")!!.defaultScheme!!.doseMin))
+            assertNotEquals("norepinephrine", savedId)
+            val original = repository.getDrug("norepinephrine")!!
+            assertEquals(0, BigDecimal("-1").compareTo(original.defaultScheme!!.doseMin))
+            val copy = repository.getDrug(savedId!!)!!
+            assertEquals("norepinephrine", copy.derivedFromId)
+            assertEquals(0, BigDecimal("1").compareTo(copy.defaultScheme!!.doseMin))
         }
 
     private fun builtInWithRange(
@@ -348,10 +564,11 @@ class EditorViewModelTest {
             val viewModel = EditorViewModel("norepinephrine", repository)
             advanceUntilIdle()
 
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            val scheme = repository.getDrug(savedId!!)!!.defaultScheme!!
             assertEquals(0, BigDecimal("0.005").compareTo(scheme.titrationStep))
             assertEquals(0, BigDecimal("0.02").compareTo(scheme.maxDose))
             assertEquals(0, BigDecimal("120").compareTo(scheme.maxRate))
@@ -369,10 +586,11 @@ class EditorViewModelTest {
             viewModel.onUnitChange(AmountUnit.MG)
             viewModel.onDoseMinChange("0.5")
             viewModel.onDoseMaxChange("2")
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            val scheme = repository.getDrug(savedId!!)!!.defaultScheme!!
             assertEquals(AmountUnit.MG, scheme.amountUnit)
             assertEquals(0, BigDecimal("0.5").compareTo(scheme.doseMin))
             assertEquals(0, BigDecimal("2").compareTo(scheme.doseMax))
@@ -415,18 +633,26 @@ class EditorViewModelTest {
             val viewModel = EditorViewModel("norepinephrine", repository)
             advanceUntilIdle()
 
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val saved = repository.getDrug("norepinephrine")!!.schemes.associateBy { it.id }
-            assertEquals(0, BigDecimal("0.005").compareTo(saved.getValue("s1").titrationStep))
-            assertEquals(3, saved.getValue("s1").roundingOverride)
-            assertEquals(0, BigDecimal("0.5").compareTo(saved.getValue("s2").titrationStep))
-            assertEquals(2, saved.getValue("s2").roundingOverride)
-            assertEquals(0, BigDecimal("0.02").compareTo(saved.getValue("s1").maxDose))
-            assertEquals(0, BigDecimal("2").compareTo(saved.getValue("s2").maxDose))
-            assertEquals(0, BigDecimal("120").compareTo(saved.getValue("s1").maxRate))
-            assertEquals(0, BigDecimal("40").compareTo(saved.getValue("s2").maxRate))
+            val original = repository.getDrug("norepinephrine")!!
+            assertEquals("s2", original.defaultSchemeId)
+            assertEquals(2, original.schemes.size)
+            val copy = repository.getDrug(savedId!!)!!
+            assertEquals(2, copy.schemes.size)
+            val firstCopy = copy.schemes.single { it.doseMin?.compareTo(BigDecimal("0.1")) == 0 }
+            val secondCopy = copy.schemes.single { it.doseMin?.compareTo(BigDecimal("1")) == 0 }
+            assertEquals(0, BigDecimal("0.005").compareTo(firstCopy.titrationStep))
+            assertEquals(3, firstCopy.roundingOverride)
+            assertEquals(0, BigDecimal("0.5").compareTo(secondCopy.titrationStep))
+            assertEquals(2, secondCopy.roundingOverride)
+            assertEquals(0, BigDecimal("0.02").compareTo(firstCopy.maxDose))
+            assertEquals(0, BigDecimal("2").compareTo(secondCopy.maxDose))
+            assertEquals(0, BigDecimal("120").compareTo(firstCopy.maxRate))
+            assertEquals(0, BigDecimal("40").compareTo(secondCopy.maxRate))
+            assertEquals(secondCopy.id, copy.defaultSchemeId)
         }
 
     @Test
@@ -526,10 +752,11 @@ class EditorViewModelTest {
             advanceUntilIdle()
 
             viewModel.onNameChange("Норадреналин 2")
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            val scheme = repository.getDrug(savedId!!)!!.defaultScheme!!
             assertEquals("Инфузия", scheme.indication)
             assertTrue(scheme.editedByUser)
         }
@@ -561,14 +788,16 @@ class EditorViewModelTest {
             val viewModel = EditorViewModel("norepinephrine", repository)
             advanceUntilIdle()
 
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val saved = repository.getDrug("norepinephrine")!!.schemes.associateBy { it.id }
-            assertEquals("Поддержание", saved.getValue("s1").indication)
-            assertTrue(saved.getValue("s1").editedByUser)
-            assertEquals("Индукция", saved.getValue("s2").indication)
-            assertFalse(saved.getValue("s2").editedByUser)
+            val copy = repository.getDrug(savedId!!)!!
+            val saved = copy.schemes.associateBy { it.indication }
+            assertEquals("Поддержание", saved.getValue("Поддержание").indication)
+            assertTrue(saved.getValue("Поддержание").editedByUser)
+            assertEquals("Индукция", saved.getValue("Индукция").indication)
+            assertFalse(saved.getValue("Индукция").editedByUser)
         }
 
     @Test
@@ -586,13 +815,15 @@ class EditorViewModelTest {
             val viewModel = EditorViewModel("norepinephrine", repository)
             advanceUntilIdle()
 
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val saved = repository.getDrug("norepinephrine")!!
-            assertEquals(1, saved.schemes.size)
-            assertEquals(saved.schemes.single().id, saved.defaultSchemeId)
-            assertNotNull(saved.defaultScheme)
+            assertEquals(emptyList<DoseScheme>(), repository.getDrug("norepinephrine")!!.schemes)
+            val copy = repository.getDrug(savedId!!)!!
+            assertEquals(1, copy.schemes.size)
+            assertEquals(copy.schemes.single().id, copy.defaultSchemeId)
+            assertNotNull(copy.defaultScheme)
         }
 
     @Test
@@ -609,16 +840,38 @@ class EditorViewModelTest {
 
             assertNull(savedId)
             assertTrue(viewModel.state.value.saveError)
+            assertFalse(viewModel.state.value.isSaving)
             assertEquals("Норадреналин 2", viewModel.state.value.name)
             assertEquals(1, repository.getDrug("norepinephrine")!!.revision)
+            assertEquals(1, repository.observeDrugs().first().size)
 
             repository.failSave = false
             viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            assertEquals("norepinephrine", savedId)
-            assertEquals("Норадреналин 2", repository.getDrug("norepinephrine")!!.nameRu)
+            assertNotEquals("norepinephrine", savedId)
+            assertEquals("Норадреналин 2", repository.getDrug(savedId!!)!!.nameRu)
+            assertEquals("Норадреналин", repository.getDrug("norepinephrine")!!.nameRu)
             assertFalse(viewModel.state.value.saveError)
+        }
+
+    @Test
+    fun `deleting a user copy leaves the original built-in intact`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            var copyId: String? = null
+            EditorViewModel("norepinephrine", repository).apply {
+                advanceUntilIdle()
+                save { copyId = it }
+            }
+            advanceUntilIdle()
+
+            repository.delete(copyId!!)
+            advanceUntilIdle()
+
+            assertNotNull(repository.getDrug("norepinephrine"))
+            assertNull(repository.getDrug(copyId))
+            assertEquals(1, repository.observeDrugs().first().size)
         }
 
     @Test
@@ -660,7 +913,9 @@ class EditorViewModelTest {
             advanceUntilIdle()
 
             assertFalse(viewModel.state.value.saveError)
+            assertFalse(viewModel.state.value.isSaving)
             assertEquals("Норадреналин 2", viewModel.state.value.name)
+            assertEquals(1, repository.observeDrugs().first().size)
         }
 
     @Test
@@ -671,10 +926,11 @@ class EditorViewModelTest {
             advanceUntilIdle()
 
             viewModel.onNameChange("Норадреналин 2")
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val scheme = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            val scheme = repository.getDrug(savedId!!)!!.defaultScheme!!
             assertEquals(0, scheme.doseDecimals)
             assertEquals(6, scheme.rateDecimals)
         }
@@ -706,14 +962,16 @@ class EditorViewModelTest {
             val viewModel = EditorViewModel("norepinephrine", repository)
             advanceUntilIdle()
 
-            viewModel.save { }
+            var savedId: String? = null
+            viewModel.save { savedId = it }
             advanceUntilIdle()
 
-            val saved = repository.getDrug("norepinephrine")!!.schemes.associateBy { it.id }
-            assertEquals(0, saved.getValue("s1").doseDecimals)
-            assertEquals(6, saved.getValue("s1").rateDecimals)
-            assertEquals(2, saved.getValue("s2").doseDecimals)
-            assertEquals(3, saved.getValue("s2").rateDecimals)
+            val copy = repository.getDrug(savedId!!)!!
+            val saved = copy.schemes.associateBy { it.doseDecimals }
+            assertEquals(0, saved.getValue(0).doseDecimals)
+            assertEquals(6, saved.getValue(0).rateDecimals)
+            assertEquals(2, saved.getValue(2).doseDecimals)
+            assertEquals(3, saved.getValue(2).rateDecimals)
         }
 
     private fun drugWithUnsupportedFields() =
