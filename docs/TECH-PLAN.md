@@ -70,14 +70,14 @@ core/           Result-обёртки, локализованные формат
 Сущности:
 
 1. **`Drug`** (v1.1, SPEC §5.2): `id` (slug/UUID), `nameRu/nameEn`, `drugClass`, `highAlert`, `route`, `defaultSchemeId` (FK), `isBuiltIn`, `derivedFromId`, `verification` (`VERIFIED/NEEDS_REVIEW/USER` — внутренний признак), `notes`, `incompatibilities`, `revision`, `catalogVersion`, `updatedAt`, `archived`. МНН, торговые названия и источник в карточке/форме не используются (v1.1); `source*`-поля — внутренние метаданные каталога.
-2. **`DoseScheme`** (14 полей, SPEC §5.3) — ядро: `id`, `drugId`, `amountUnit` (`MCG/MG/G/UNIT/IU/MEQ`), `perKg`, `perTime` (`PER_MINUTE/PER_HOUR`), `indication`, `doseMin/doseMax`, `titrationStep`, `maxDose`, `maxRate`, `editedByUser`, `schemeOrder`, `roundingOverride`. Индикация — часть ключа дозирования (вазопрессин 0,01 vs 0,03 ЕД/мин; амиодарон нагрузка/поддержка).
+2. **`DoseScheme`** (16 полей, SPEC §5.3) — ядро: `id`, `drugId`, `amountUnit` (`MCG/MG/G/UNIT/IU/MEQ`), `perKg`, `perTime` (`PER_MINUTE/PER_HOUR`), `indication`, `doseMin/doseMax`, `titrationStep`, `maxDose`, `maxRate`, `editedByUser`, `schemeOrder`, `roundingOverride` (deprecated), `doseDecimals`, `rateDecimals`. Индикация — часть ключа дозирования (вазопрессин 0,01 vs 0,03 ЕД/мин; амиодарон нагрузка/поддержка).
 3. **`ConcentrationPreset`** (выбор в S-2, редактирование в S-4): `mode` (`READY`/`MASS_VOLUME`/`AMPOULE`), `amount`+`amountUnit`, `volumeMl`, `ampouleConcentration`+`ampouleVolumeMl`, `isDefault`, `label`.
-4. **`Limit`**: `kind` (`SOFT_WARN`/`CRITICAL_WARN`/`HARD_BLOCK`), `value`+`valueUnit`, `sourceId`.
-5. **`Source`**: `kind` (`LABEL/PROTOCOL/USER`), `title`, `edition`, `date`, `url` — внутренние метаданные каталога, в UI не отображаются.
-6. **`Favorite`**: `drugId`, `createdAt`.
+4. **`Limit`** — **не реализовано**; отложенная сущность (`SOFT_WARN`/`CRITICAL_WARN`/`HARD_BLOCK`, `value`+`valueUnit`, `sourceId`).
+5. **`Source`** — **не реализовано**; отложенная сущность метаданных каталога.
+6. **`Favorite`** — удалено в v3; текущая БД не содержит таблицу.
 7. **DataStore Preferences**: `disclaimerAcceptedAt`, `disclaimerVersion`, `theme`, `language`, `pumpStep`. **Вес сессии** хранится только в памяти (не на диске) и запрашивается при каждом запуске (S-W, FR-WEIGHT-01). Никаких данных пациента.
 
-Инварианты (SPEC §5.5, DATA-INV-01…10) проверяются валидатором и тестами: `verification` — внутренний признак (в UI не редактируется); у препарата ≥1 `DoseScheme` и ≥1 `ConcentrationPreset`; `doseMin < doseMax`; `HARD_BLOCK` ⇒ `sourceId`; каталожный препарат неизменяем (UPDATE/DELETE отклоняются репозиторием); десятичные — `TEXT` + `BigDecimal` из строки; никаких ПДн/веса-профиля.
+Инварианты (SPEC §5.5, DATA-INV-01…10) проверяются валидатором и тестами: `verification` — внутренний признак (в UI не редактируется); у препарата ≥1 `DoseScheme` и ≥1 `ConcentrationPreset`; `doseMin < doseMax`; `doseDecimals`/`rateDecimals` — `null` или 0–6; `maxDose`/`maxRate` не обязаны быть связаны с `doseMax`, их некорректные значения дают `InvalidLimit`; каталожный препарат неизменяем (UPDATE/DELETE отклоняются репозиторием); десятичные — `TEXT` + `BigDecimal` из строки; никаких ПДн/веса-профиля.
 
 Каталог: prepopulate + `catalogVersion`; обновление — только с версией приложения (без сети); пользовательские правки сохраняются поверх обновления (FR-DATA-01…05). Миграции обязательны, `schemaDirectory` включён.
 
@@ -102,7 +102,7 @@ core/           Result-обёртки, локализованные формат
 
 **`BigDecimal`, не `Double`** (research-stack §6.3, прогон на JVM): парсинг из строки `new BigDecimal("0.1")`; вычисления `MathContext.DECIMAL128`; округление `HALF_UP` **один раз на выходе**; сравнения — `compareTo`, никогда `equals`; в домене нет `Double`/`Float`.
 
-Политика точности (SPEC §6): ввод до 4 знаков; вес 20–200 кг (OQ-2, настраивается); скорость — 1 знак (при `Q < 1` — 2); доза — 3 значимые цифры, ≤4 знака после разделителя; концентрация — 3 значимые цифры; `titrationStep` (вазопрессин 0,005) задаёт минимум 3 знака после запятой. Round-trip `dose(rate(d)) ≈ d` в пределах шага отображения — проверяется всегда, в усиленном режиме расхождение = блокирующая ошибка.
+Политика точности (SPEC §6): ввод до 4 знаков; скорость по умолчанию — 1 знак (при `Q < 1` — 2); доза по умолчанию — 3 знака после разделителя; `doseDecimals`/`rateDecimals` задают максимум 0–6 знаков, `null` сохраняет поведение по умолчанию; конечные нули удаляются; форматирование не меняет raw-значения. `titrationStep` — шаг ручного изменения дозы, а не точность отображения. `roundingOverride` — deprecated и не используется. Round-trip проверка `isRoundTripConsistent` присутствует в ядре, но в производственном UI пока не подключена.
 
 Контракт результата: `Success(value, warnings)` / `Invalid(errors)`; причины отказа типизированы (`ZERO_WEIGHT`, `ZERO_CONCENTRATION`, `NEGATIVE_INPUT`, `UNIT_MISMATCH`, `TOO_MANY_DECIMALS`, `OUT_OF_SAFE_RANGE`, `REQUIRES_CONFIRMATION`). Никаких `NaN`/`Infinity`.
 
@@ -130,7 +130,7 @@ core/           Result-обёртки, локализованные формат
 - Экран = `@Composable` + `ViewModel` c `StateFlow<UiState>` (иммутабельный `data class`); события — sealed `UiEvent`; математики в composable нет.
 - **Единая форма (D-1)**: поля «Доза» и «Скорость» оба редактируемы; источник — последнее изменённое поле, вычисленное помечается «≈»; переключателя направления нет. Пересчёт синхронный, не изменяет поле в фокусе, округляет только для отображения.
 - Ввод чисел по N-1…N-14 (DESIGN §5.2), состояние поля `Empty/Partial/Valid/Error`; `tnum` для табличных цифр; IME-инсеты (`imePadding`), edge-to-edge.
-- Усиленный режим: предупреждения не модальные и не отключаются; `SOFT_WARN`/`CRITICAL_WARN` из `Limit`; `HARD_BLOCK` — только при источнике.
+- Усиленный режим: предупреждения не модальные и не отключаются; `SOFT_WARN`/`CRITICAL_WARN` из `Limit` отложены; текущие `maxDose`/`maxRate` дают статусы `Exceeded`/`Unavailable`/`InvalidLimit` без автокоррекции; блокировка подтверждения появится только с отдельным действием подтверждения.
 - Доступность: `enableAccessibilityChecks()`, семантика `heading()`/`stateDescription`/`error()`, live-region результата с задержкой 600 мс, тач-цели 48dp.
 
 ---

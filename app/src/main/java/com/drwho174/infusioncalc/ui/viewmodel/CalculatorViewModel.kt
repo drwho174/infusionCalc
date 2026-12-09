@@ -11,8 +11,10 @@ import com.drwho174.infusioncalc.domain.model.Folder
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
+import com.drwho174.infusioncalc.engine.CalcResult
 import com.drwho174.infusioncalc.engine.HardLimitCheck
 import com.drwho174.infusioncalc.engine.HardLimitStatus
+import com.drwho174.infusioncalc.engine.InfusionEngine
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,8 @@ data class CalculatorUiState(
     val displayRate: String = "",
     val displayResult: String? = null,
     val resultValue: BigDecimal? = null,
+    val doseValue: BigDecimal? = null,
+    val rateValue: BigDecimal? = null,
     val resultIsRate: Boolean = false,
     val aboveRange: Boolean = false,
     val belowRange: Boolean = false,
@@ -54,6 +58,7 @@ data class CalculatorUiState(
 )
 
 /** Состояние и расчёт экрана скорости инфузии. */
+@Suppress("TooManyFunctions")
 class CalculatorViewModel(
     private val drugId: String,
     private val repository: DrugRepository,
@@ -82,6 +87,51 @@ class CalculatorViewModel(
     fun onRateChange(raw: String) {
         normalizeDecimalInputOrNull(raw)?.let { text ->
             form.update { it.copy(source = InputSource.RATE, rateText = text) }
+        }
+    }
+
+    fun titrateUp() = titrate(direction = 1)
+
+    fun titrateDown() = titrate(direction = -1)
+
+    @Suppress("CyclomaticComplexMethod", "ReturnCount")
+    private fun titrate(direction: Int) {
+        val current = state.value
+        val scheme = current.scheme ?: return
+        val step = scheme.titrationStep?.takeIf { it.signum() > 0 } ?: return
+        val delta = step.multiply(BigDecimal(direction))
+        when (current.source) {
+            InputSource.DOSE -> {
+                val dose = form.value.doseText.toBigDecimalOrNull() ?: return
+                val nextDose = dose.add(delta)
+                if (nextDose.signum() <= 0) return
+                form.update {
+                    it.copy(
+                        source = InputSource.DOSE,
+                        doseText = nextDose.stripTrailingZeros().toPlainString(),
+                    )
+                }
+            }
+
+            InputSource.RATE -> {
+                val rate = form.value.rateText.toBigDecimalOrNull() ?: return
+                val concentration = current.concentration ?: return
+                val engineScheme = scheme.toEngine()
+                val dose =
+                    (InfusionEngine.dose(rate, engineScheme, current.weight, concentration) as? CalcResult.Success)
+                        ?.value ?: return
+                val nextDose = dose.add(delta)
+                if (nextDose.signum() <= 0) return
+                val nextRate =
+                    (InfusionEngine.rate(nextDose, engineScheme, current.weight, concentration) as? CalcResult.Success)
+                        ?.value ?: return
+                form.update {
+                    it.copy(
+                        source = InputSource.RATE,
+                        rateText = nextRate.stripTrailingZeros().toPlainString(),
+                    )
+                }
+            }
         }
     }
 
@@ -202,6 +252,8 @@ class CalculatorViewModel(
             displayRate = values.displayRate,
             displayResult = values.displayResult,
             resultValue = values.resultValue,
+            doseValue = values.doseValue,
+            rateValue = values.rateValue,
             resultIsRate = values.resultIsRate,
             aboveRange = range.above,
             belowRange = range.below,

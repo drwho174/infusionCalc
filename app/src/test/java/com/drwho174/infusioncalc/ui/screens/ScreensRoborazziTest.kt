@@ -93,6 +93,31 @@ class ScreensRoborazziTest {
     }
 
     @Test
+    fun calculatorTitrationScreen() {
+        val base = CatalogSeed.drugs().first()
+        val drug =
+            base.copy(
+                schemes = base.schemes.map { it.copy(titrationStep = BigDecimal("0.5")) },
+            )
+        val weight = WeightStore().apply { set(BigDecimal("70")) }
+        val viewModel =
+            CalculatorViewModel(
+                drugId = drug.id,
+                repository = FakeDrugRepository(listOf(drug)),
+                weightStore = weight,
+                folderRepository = FakeFolderRepository(),
+            )
+        viewModel.onDoseChange("1")
+        composeRule.setContent {
+            InfusionCalcTheme {
+                CalculatorScreen(viewModel = viewModel, onBack = {}, onEditDrug = {})
+            }
+        }
+        waitFor(drug.nameEn ?: drug.nameRu)
+        capture("calculator_titration.png")
+    }
+
+    @Test
     fun tciScreen() {
         val weight = WeightStore().apply { set(BigDecimal("70")) }
         val viewModel =

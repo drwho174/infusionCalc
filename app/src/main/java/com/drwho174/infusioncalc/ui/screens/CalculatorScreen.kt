@@ -19,6 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -51,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drwho174.infusioncalc.R
 import com.drwho174.infusioncalc.domain.model.Folder
+import com.drwho174.infusioncalc.engine.HardLimitCheck
+import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.ui.components.ConcentrationPresetDialog
 import com.drwho174.infusioncalc.ui.components.FolderNameField
 import com.drwho174.infusioncalc.ui.display
@@ -98,6 +102,7 @@ private fun CalculatorContent(
     var presetDialogOpen by remember { mutableStateOf(false) }
     val scheme = state.scheme
     val preset = state.preset
+    val titrationStep = scheme?.titrationStep?.takeIf { it.signum() > 0 }
     val unitLabel = scheme?.let { schemeLabel(it.amountUnit, it.perKg, it.perTime) } ?: ""
     val resultUnit =
         when {
@@ -219,6 +224,8 @@ private fun CalculatorContent(
                 }
             }
 
+            HardLimitWarnings(state.hardLimits, unitLabel)
+
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.concentration), style = MaterialTheme.typography.labelLarge)
             if (drug.presets.isEmpty()) {
@@ -267,16 +274,39 @@ private fun CalculatorContent(
             }
 
             Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = state.displayDose,
-                onValueChange = viewModel::onDoseChange,
-                label = { Text(stringResource(R.string.dose)) },
-                suffix = { Text(unitLabel) },
-                supportingText = { Text(rangeText) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(
+                    onClick = viewModel::titrateDown,
+                    enabled = titrationStep != null,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.decrease_dose),
+                    )
+                }
+                OutlinedTextField(
+                    value = state.displayDose,
+                    onValueChange = viewModel::onDoseChange,
+                    label = { Text(stringResource(R.string.dose)) },
+                    suffix = { Text(unitLabel) },
+                    supportingText = { Text(rangeText) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = viewModel::titrateUp,
+                    enabled = titrationStep != null,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.increase_dose),
+                    )
+                }
+            }
 
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -392,6 +422,76 @@ private fun CalculatorContent(
         )
     }
 }
+
+@Composable
+private fun HardLimitWarnings(
+    hardLimits: HardLimitCheck,
+    doseUnit: String,
+) {
+    val doseMessage = hardLimitMessage(hardLimits.maxDose, doseUnit, isDose = true)
+    val rateMessage = hardLimitMessage(hardLimits.maxRate, stringResource(R.string.rate_unit), isDose = false)
+    if (doseMessage != null || rateMessage != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Spacer(Modifier.height(12.dp))
+            doseMessage?.let {
+                Text(
+                    text = it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            rateMessage?.let {
+                Text(
+                    text = it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun hardLimitMessage(
+    status: HardLimitStatus,
+    unit: String,
+    isDose: Boolean,
+): String? =
+    when (status) {
+        HardLimitStatus.NotSet -> null
+        is HardLimitStatus.Within -> null
+
+        is HardLimitStatus.Exceeded -> {
+            val prefix = stringResource(R.string.hard_limit_not_allowed)
+            if (isDose) {
+                stringResource(
+                    R.string.hard_limit_dose_exceeded,
+                    prefix,
+                    status.actual.display(),
+                    status.limit.display(),
+                    unit,
+                )
+            } else {
+                stringResource(
+                    R.string.hard_limit_rate_exceeded,
+                    prefix,
+                    status.actual.display(),
+                    status.limit.display(),
+                    unit,
+                )
+            }
+        }
+
+        HardLimitStatus.Unavailable ->
+            stringResource(
+                if (isDose) R.string.hard_limit_dose_unavailable else R.string.hard_limit_rate_unavailable,
+            )
+
+        is HardLimitStatus.InvalidLimit ->
+            stringResource(
+                if (isDose) R.string.hard_limit_dose_invalid else R.string.hard_limit_rate_invalid,
+            )
+    }
 
 @Composable
 private fun FolderPickerDialog(
