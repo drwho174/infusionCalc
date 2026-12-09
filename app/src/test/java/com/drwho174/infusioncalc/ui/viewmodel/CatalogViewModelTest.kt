@@ -2,22 +2,29 @@ package com.drwho174.infusioncalc.ui.viewmodel
 
 import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.model.Folder
+import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.testutil.FakeDrugRepository
 import com.drwho174.infusioncalc.testutil.FakeFolderRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogViewModelTest {
@@ -199,5 +206,139 @@ class CatalogViewModelTest {
             assertFalse(viewModel.state.value.tciInSelectedFolder)
 
             job.cancel()
+        }
+
+    @Test
+    fun `undo restore returns drug to active catalog`() =
+        runTest(dispatcher) {
+            val archived = Drug(id = "a", nameRu = "Архивный", archived = true)
+            val repository = FakeDrugRepository(listOf(archived))
+            val viewModel = CatalogViewModel(repository, FakeFolderRepository())
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("a")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveRestoreFeedback.Restored, viewModel.restoreFeedback.first())
+            assertEquals(
+                listOf("a"),
+                viewModel.state.value.filtered
+                    .map { it.id },
+            )
+            job.cancel()
+        }
+
+    @Test
+    fun `undo already active is neutral`() =
+        runTest(dispatcher) {
+            val active = Drug(id = "a", nameRu = "Активный")
+            val viewModel = CatalogViewModel(FakeDrugRepository(listOf(active)), FakeFolderRepository())
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("a")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveRestoreFeedback.AlreadyActive, viewModel.restoreFeedback.first())
+        }
+
+    @Test
+    fun `undo not found reports error`() =
+        runTest(dispatcher) {
+            val viewModel = CatalogViewModel(FakeDrugRepository(), FakeFolderRepository())
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("missing")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveRestoreFeedback.NotFound, viewModel.restoreFeedback.first())
+        }
+
+    @Test
+    fun `undo exception reports restore failure`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(Drug(id = "a", nameRu = "Архивный", archived = true)))
+            repository.restoreFailure = IllegalStateException("db failure")
+            val viewModel = CatalogViewModel(repository, FakeFolderRepository())
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("a")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveRestoreFeedback.Failed, viewModel.restoreFeedback.first())
+        }
+
+    @Test
+    fun `undo cancellation is propagated and not reported as failure`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(Drug(id = "a", nameRu = "Архивный", archived = true)))
+            repository.restoreFailure = CancellationException("cancelled")
+            val viewModel = CatalogViewModel(repository, FakeFolderRepository())
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("a")
+            advanceUntilIdle()
+
+            assertNull(withTimeoutOrNull(100) { viewModel.restoreFeedback.first() })
+            assertTrue(viewModel.restoringIds.value.isEmpty())
+        }
+
+    @Test
+    fun `different ids restore in parallel and release independently`() =
+        runTest(dispatcher) {
+            val gates =
+                mapOf(
+                    "a" to CompletableDeferred<ArchiveResult>(),
+                    "b" to CompletableDeferred<ArchiveResult>(),
+                )
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        Drug(id = "a", nameRu = "A", archived = true),
+                        Drug(id = "b", nameRu = "B", archived = true),
+                    ),
+                )
+            repository.restoreOverride = { id -> gates.getValue(id).await() }
+            val viewModel = CatalogViewModel(repository, FakeFolderRepository())
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("a")
+            viewModel.restoreArchived("b")
+            advanceUntilIdle()
+            assertEquals(setOf("a", "b"), viewModel.restoringIds.value)
+
+            gates.getValue("a").complete(ArchiveResult.Restored)
+            advanceUntilIdle()
+            assertEquals(setOf("b"), viewModel.restoringIds.value)
+
+            gates.getValue("b").complete(ArchiveResult.Restored)
+            advanceUntilIdle()
+            assertTrue(viewModel.restoringIds.value.isEmpty())
+        }
+
+    @Test
+    fun `repeated undo for one id starts one restore`() =
+        runTest(dispatcher) {
+            val calls = AtomicInteger()
+            val gate = CompletableDeferred<ArchiveResult>()
+            val repository = FakeDrugRepository(listOf(Drug(id = "a", nameRu = "Архивный", archived = true)))
+            repository.restoreOverride = {
+                calls.incrementAndGet()
+                gate.await()
+            }
+            val viewModel = CatalogViewModel(repository, FakeFolderRepository())
+            advanceUntilIdle()
+
+            viewModel.restoreArchived("a")
+            viewModel.restoreArchived("a")
+            advanceUntilIdle()
+            assertEquals(1, calls.get())
+            assertTrue("a" in viewModel.restoringIds.value)
+
+            gate.complete(ArchiveResult.Restored)
+            advanceUntilIdle()
+
+            assertEquals(1, calls.get())
+            assertTrue(viewModel.restoringIds.value.isEmpty())
         }
 }

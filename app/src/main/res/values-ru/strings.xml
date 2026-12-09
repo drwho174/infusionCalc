@@ -12,6 +12,27 @@
     <string name="remove_from_folder">Удалить из папки</string>
     <string name="add_drug">Добавить препарат</string>
     <string name="offline_note">Работает офлайн. Данные остаются на устройстве.</string>
+    <string name="more_actions">Ещё</string>
+
+    <!-- archive -->
+    <string name="archive_title">Архив препаратов</string>
+    <string name="archive_entry">Архив</string>
+    <string name="archive_empty_title">Архив пуст</string>
+    <string name="archive_empty_body">Сюда попадают препараты, перемещённые в архив.</string>
+    <string name="archive_loading">Загрузка архива…</string>
+    <string name="archive_error_title">Не удалось загрузить архив</string>
+    <string name="archive_error_body">Не удалось прочитать архив. Попробуйте ещё раз.</string>
+    <string name="archive_retry">Повторить</string>
+    <string name="archive_restore">Восстановить</string>
+    <string name="archive_restoring">Восстановление…</string>
+    <string name="archive_restored">Препарат восстановлен</string>
+    <string name="archive_already_active">Препарат уже восстановлен</string>
+    <string name="archive_not_found">Препарат не найден</string>
+    <string name="archive_builtin">Встроенный препарат нельзя восстановить</string>
+    <string name="archive_restore_failed">Не удалось восстановить препарат</string>
+    <string name="drug_archived_snackbar">Препарат архивирован</string>
+    <string name="undo">Отменить</string>
+    <string name="archive_undone">Архивирование отменено</string>
 
     <!-- disclaimer -->
     <string name="disclaimer_title">Калькулятор скорости инфузии</string>
@@ -94,10 +115,14 @@
     <string name="disclaimer_short">Калькулятор не заменяет назначение врача</string>
     <string name="edit_drug">Изменить препарат</string>
     <string name="no_presets">Нет пресетов</string>
-    <string name="delete_drug_title">Удалить препарат?</string>
-    <string name="delete_drug_body">Препарат и его концентрации будут удалены. Действие необратимо.</string>
-    <string name="delete_builtin_title">Удаление невозможно</string>
-    <string name="delete_builtin_body">Встроенный препарат нельзя удалить.</string>
+    <string name="delete_drug_title">Переместить препарат в архив?</string>
+    <string name="delete_drug_body">Препарат «%1$s» и его данные будут сохранены. Его можно восстановить из архива.</string>
+    <string name="delete_builtin_title">Архивирование недоступно</string>
+    <string name="delete_builtin_body">Встроенный препарат нельзя архивировать.</string>
+    <string name="archive_move">В архив</string>
+    <string name="archive_move_error_title">Не удалось переместить препарат в архив</string>
+    <string name="archive_failed">Не удалось переместить препарат в архив</string>
+    <string name="archive_already_archived">Препарат уже находится в архиве</string>
     <string name="ok">ОК</string>
 
     <!-- drug card -->

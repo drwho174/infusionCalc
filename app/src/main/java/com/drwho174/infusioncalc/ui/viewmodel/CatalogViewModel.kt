@@ -7,12 +7,17 @@ import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.model.Folder
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
@@ -29,6 +34,7 @@ data class CatalogUiState(
 )
 
 /** Список препаратов с поиском и папками (null — «Все»). */
+@Suppress("TooManyFunctions")
 class CatalogViewModel(
     private val repository: DrugRepository,
     private val folderRepository: FolderRepository,
@@ -36,6 +42,12 @@ class CatalogViewModel(
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val selectedFolderId = MutableStateFlow<String?>(null)
+
+    private val _restoringIds = MutableStateFlow<Set<String>>(emptySet())
+    val restoringIds: StateFlow<Set<String>> = _restoringIds.asStateFlow()
+
+    private val restoreFeedbackChannel = Channel<ArchiveRestoreFeedback>(Channel.CONFLATED)
+    val restoreFeedback: Flow<ArchiveRestoreFeedback> = restoreFeedbackChannel.receiveAsFlow()
 
     private val baseState: Flow<CatalogUiState> =
         combine(
@@ -129,6 +141,31 @@ class CatalogViewModel(
         name: String,
     ) {
         viewModelScope.launch { folderRepository.rename(folderId, name) }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    fun restoreArchived(id: String) {
+        if (!beginRestore(id)) return
+        viewModelScope.launch {
+            try {
+                val result = repository.restore(id)
+                restoreFeedbackChannel.trySend(result.toArchiveRestoreFeedback())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                restoreFeedbackChannel.trySend(ArchiveRestoreFeedback.Failed)
+            } finally {
+                _restoringIds.update { it - id }
+            }
+        }
+    }
+
+    private fun beginRestore(id: String): Boolean {
+        while (true) {
+            val current = _restoringIds.value
+            if (id in current) return false
+            if (_restoringIds.compareAndSet(current, current + id)) return true
+        }
     }
 
     fun onDeleteFolder(folderId: String) {

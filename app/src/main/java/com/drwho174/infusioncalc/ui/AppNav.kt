@@ -7,6 +7,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -19,6 +24,8 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import com.drwho174.infusioncalc.BuildConfig
 import com.drwho174.infusioncalc.ui.about.AboutScreen
 import com.drwho174.infusioncalc.ui.navigation.AboutKey
+import com.drwho174.infusioncalc.ui.navigation.ArchiveKey
+import com.drwho174.infusioncalc.ui.navigation.ArchiveUndoEvent
 import com.drwho174.infusioncalc.ui.navigation.CalculatorKey
 import com.drwho174.infusioncalc.ui.navigation.CatalogKey
 import com.drwho174.infusioncalc.ui.navigation.DisclaimerKey
@@ -28,9 +35,11 @@ import com.drwho174.infusioncalc.ui.navigation.SettingsKey
 import com.drwho174.infusioncalc.ui.navigation.TciKey
 import com.drwho174.infusioncalc.ui.navigation.TciModelsKey
 import com.drwho174.infusioncalc.ui.navigation.WeightKey
+import com.drwho174.infusioncalc.ui.navigation.consumeArchiveUndo
 import com.drwho174.infusioncalc.ui.navigation.navSerializersModule
 import com.drwho174.infusioncalc.ui.navigation.openCalculatorAfterEditorSave
 import com.drwho174.infusioncalc.ui.navigation.returnToCatalogAfterEditorSave
+import com.drwho174.infusioncalc.ui.screens.ArchiveScreen
 import com.drwho174.infusioncalc.ui.screens.CalculatorScreen
 import com.drwho174.infusioncalc.ui.screens.CatalogScreen
 import com.drwho174.infusioncalc.ui.screens.DisclaimerScreen
@@ -73,6 +82,8 @@ fun AppNav(
             else -> DisclaimerKey
         }
     val backStack = rememberNavBackStack(navigationConfig, startKey)
+    var undoToken by remember { mutableLongStateOf(0L) }
+    var pendingArchiveUndo by remember { mutableStateOf<ArchiveUndoEvent?>(null) }
 
     LaunchedEffect(openTci) {
         if (openTci) {
@@ -122,6 +133,19 @@ fun AppNav(
                         onAddDrug = { backStack.add(EditorKey()) },
                         onOpenSettings = { backStack.add(SettingsKey) },
                         onEditWeight = { backStack.add(WeightKey) },
+                        onOpenArchive = { backStack.add(ArchiveKey) },
+                        pendingUndo = pendingArchiveUndo,
+                        onUndoConsumed = { token ->
+                            val wasCurrent = pendingArchiveUndo?.token == token
+                            pendingArchiveUndo = consumeArchiveUndo(pendingArchiveUndo, token)
+                            wasCurrent
+                        },
+                    )
+                }
+                entry<ArchiveKey> {
+                    ArchiveScreen(
+                        viewModel = koinViewModel(),
+                        onBack = { backStack.removeLastOrNull() },
                     )
                 }
                 entry<CalculatorKey> { key ->
@@ -134,6 +158,21 @@ fun AppNav(
                                 backStack.removeLastOrNull()
                             }
                             backStack.add(CalculatorKey(newId))
+                        },
+                        onArchived = { drug ->
+                            if (backStack.lastOrNull() is CalculatorKey) {
+                                backStack.removeLastOrNull()
+                            }
+                            if (backStack.lastOrNull() !is CatalogKey) {
+                                backStack.add(CatalogKey)
+                            }
+                            undoToken += 1L
+                            pendingArchiveUndo =
+                                ArchiveUndoEvent(
+                                    drugId = drug.id,
+                                    drugName = drug.nameRu,
+                                    token = undoToken,
+                                )
                         },
                     )
                 }

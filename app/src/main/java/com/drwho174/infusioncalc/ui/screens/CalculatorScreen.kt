@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +53,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drwho174.infusioncalc.R
+import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.model.Folder
+import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.engine.HardLimitCheck
 import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.ui.components.ConcentrationPresetDialog
@@ -71,6 +74,7 @@ fun CalculatorScreen(
     onBack: () -> Unit,
     onEditDrug: () -> Unit,
     onEditionCreated: (String) -> Unit = {},
+    onArchived: (Drug) -> Unit = { onBack() },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -85,23 +89,26 @@ fun CalculatorScreen(
         onBack = onBack,
         onEditDrug = onEditDrug,
         onEditionCreated = onEditionCreated,
+        onArchived = onArchived,
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 private fun CalculatorContent(
     state: CalculatorUiState,
     viewModel: CalculatorViewModel,
     onBack: () -> Unit,
     onEditDrug: () -> Unit,
     onEditionCreated: (String) -> Unit,
+    onArchived: (Drug) -> Unit,
 ) {
     val drug = state.drug ?: return
     var showFolders by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBuiltInDeleteError by remember { mutableStateOf(false) }
+    var showArchiveError by remember { mutableStateOf(false) }
     var presetDialogOpen by remember { mutableStateOf(false) }
     val scheme = state.scheme
     val preset = state.preset
@@ -121,6 +128,19 @@ private fun CalculatorContent(
         } else {
             stringResource(R.string.no_range)
         }
+
+    val archiveErrorText =
+        when {
+            state.deleteFailed -> stringResource(R.string.archive_failed)
+            state.deleteResult == ArchiveResult.AlreadyArchived ->
+                stringResource(R.string.archive_already_archived)
+            state.deleteResult == ArchiveResult.NotFound -> stringResource(R.string.archive_not_found)
+            state.deleteResult == ArchiveResult.BuiltIn -> stringResource(R.string.delete_builtin_body)
+            else -> null
+        }
+    LaunchedEffect(state.deleteFailed, state.deleteResult) {
+        showArchiveError = archiveErrorText != null
+    }
 
     Scaffold(
         topBar = {
@@ -159,7 +179,7 @@ private fun CalculatorContent(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.delete),
+                            contentDescription = stringResource(R.string.archive_move),
                         )
                     }
                 },
@@ -393,12 +413,19 @@ private fun CalculatorContent(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.delete_drug_title)) },
-            text = { Text(stringResource(R.string.delete_drug_body)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.delete_drug_body,
+                        drug.localizedName(isEnglishUi()),
+                    ),
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
                         showDeleteConfirm = false
-                        viewModel.delete(onDeleted = onBack)
+                        viewModel.delete(onArchived = onArchived)
                     },
                     colors =
                         ButtonDefaults.buttonColors(
@@ -406,7 +433,7 @@ private fun CalculatorContent(
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                 ) {
-                    Text(stringResource(R.string.delete))
+                    Text(stringResource(R.string.archive_move))
                 }
             },
             dismissButton = {
@@ -424,6 +451,19 @@ private fun CalculatorContent(
             text = { Text(stringResource(R.string.delete_builtin_body)) },
             confirmButton = {
                 Button(onClick = { showBuiltInDeleteError = false }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+        )
+    }
+
+    if (showArchiveError && archiveErrorText != null) {
+        AlertDialog(
+            onDismissRequest = { showArchiveError = false },
+            title = { Text(stringResource(R.string.archive_move_error_title)) },
+            text = { Text(archiveErrorText) },
+            confirmButton = {
+                Button(onClick = { showArchiveError = false }) {
                     Text(stringResource(R.string.ok))
                 }
             },

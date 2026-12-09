@@ -260,9 +260,12 @@ class CalculatorViewModel(
     }
 
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
-    private fun onDeletedSafely(onDeleted: () -> Unit) {
+    private fun onArchivedSafely(
+        onArchived: (Drug) -> Unit,
+        drug: Drug,
+    ) {
         try {
-            onDeleted()
+            onArchived(drug)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -272,13 +275,14 @@ class CalculatorViewModel(
 
     /** Архивирует пользовательский препарат; встроенные удалять/архивировать нельзя. */
     @Suppress("ReturnCount", "TooGenericExceptionCaught", "SwallowedException")
-    fun delete(onDeleted: () -> Unit) {
+    fun delete(onArchived: (Drug) -> Unit) {
         val drug = state.value.drug ?: return
         if (deleteInFlight) return
         if (drug.isBuiltIn) {
             form.update { it.copy(deleteResult = ArchiveResult.BuiltIn, deleteFailed = false) }
             return
         }
+        form.update { it.copy(deleteResult = null, deleteFailed = false) }
         deleteInFlight = true
         viewModelScope.launch {
             var archived = false
@@ -294,7 +298,7 @@ class CalculatorViewModel(
                 deleteInFlight = false
             }
             if (archived) {
-                onDeletedSafely(onDeleted)
+                onArchivedSafely(onArchived, drug)
             }
         }
     }

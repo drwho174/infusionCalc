@@ -33,10 +33,14 @@ class FakeDrugRepository(
     var failSave: Boolean = false
     var saveFailure: Throwable? = null
     var deleteFailure: Throwable? = null
+    var restoreFailure: Throwable? = null
+    var restoreOverride: (suspend (String) -> ArchiveResult)? = null
+    var observeArchivedOverride: (() -> Flow<List<Drug>>)? = null
 
     override fun observeDrugs(): Flow<List<Drug>> = drugs.map { list -> list.filterNot { it.archived } }
 
-    override fun observeArchivedDrugs(): Flow<List<Drug>> = drugs.map { list -> list.filter { it.archived } }
+    override fun observeArchivedDrugs(): Flow<List<Drug>> =
+        observeArchivedOverride?.invoke() ?: drugs.map { list -> list.filter { it.archived } }
 
     override fun observeDrug(id: String): Flow<Drug?> = drugs.map { list -> list.firstOrNull { it.id == id } }
 
@@ -182,6 +186,8 @@ class FakeDrugRepository(
 
     override suspend fun restore(id: String): ArchiveResult =
         EditionLock.mutex.withLock {
+            restoreFailure?.let { throw it }
+            restoreOverride?.let { return@withLock it(id) }
             val drug = drugs.value.firstOrNull { it.id == id } ?: return@withLock ArchiveResult.NotFound
             when {
                 drug.isBuiltIn -> ArchiveResult.BuiltIn

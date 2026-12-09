@@ -12,6 +12,27 @@
     <string name="remove_from_folder">Remove from folder</string>
     <string name="add_drug">Add drug</string>
     <string name="offline_note">Works offline. Data stays on your device.</string>
+    <string name="more_actions">More actions</string>
+
+    <!-- archive -->
+    <string name="archive_title">Drug archive</string>
+    <string name="archive_entry">Archive</string>
+    <string name="archive_empty_title">Archive is empty</string>
+    <string name="archive_empty_body">Drugs moved to the archive appear here.</string>
+    <string name="archive_loading">Loading archive…</string>
+    <string name="archive_error_title">Could not load the archive</string>
+    <string name="archive_error_body">The archive could not be read. Try again.</string>
+    <string name="archive_retry">Retry</string>
+    <string name="archive_restore">Restore</string>
+    <string name="archive_restoring">Restoring…</string>
+    <string name="archive_restored">Drug restored</string>
+    <string name="archive_already_active">Drug is already active</string>
+    <string name="archive_not_found">Drug not found</string>
+    <string name="archive_builtin">Built-in drugs cannot be restored</string>
+    <string name="archive_restore_failed">Could not restore the drug</string>
+    <string name="drug_archived_snackbar">Drug archived</string>
+    <string name="undo">Undo</string>
+    <string name="archive_undone">Archiving undone</string>
 
     <!-- disclaimer -->
     <string name="disclaimer_title">Infusion rate calculator</string>
@@ -94,10 +115,14 @@
     <string name="disclaimer_short">This calculator does not replace a physician\'s order</string>
     <string name="edit_drug">Edit drug</string>
     <string name="no_presets">No presets</string>
-    <string name="delete_drug_title">Delete drug?</string>
-    <string name="delete_drug_body">The drug and its concentrations will be deleted. This cannot be undone.</string>
-    <string name="delete_builtin_title">Cannot delete</string>
-    <string name="delete_builtin_body">Built-in drugs cannot be deleted.</string>
+    <string name="delete_drug_title">Move drug to archive?</string>
+    <string name="delete_drug_body">The drug \"%1$s\" and its data will be kept. You can restore it from the archive.</string>
+    <string name="delete_builtin_title">Archiving unavailable</string>
+    <string name="delete_builtin_body">Built-in drugs cannot be archived.</string>
+    <string name="archive_move">Move to archive</string>
+    <string name="archive_move_error_title">Could not move the drug to the archive</string>
+    <string name="archive_failed">The drug could not be moved to the archive</string>
+    <string name="archive_already_archived">The drug is already archived</string>
     <string name="ok">OK</string>
 
     <!-- drug card -->

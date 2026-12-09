@@ -12,6 +12,7 @@ internal val navSerializersModule =
             subclass(DisclaimerKey::class)
             subclass(WeightKey::class)
             subclass(CatalogKey::class)
+            subclass(ArchiveKey::class)
             subclass(CalculatorKey::class)
             subclass(EditorKey::class)
             subclass(SettingsKey::class)

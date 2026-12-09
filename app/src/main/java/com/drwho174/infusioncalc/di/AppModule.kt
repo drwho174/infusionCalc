@@ -19,6 +19,7 @@ import com.drwho174.infusioncalc.domain.repository.LegacyBuiltInWriter
 import com.drwho174.infusioncalc.notif.TciNotificationController
 import com.drwho174.infusioncalc.notif.TciNotifier
 import com.drwho174.infusioncalc.ui.viewmodel.AppViewModel
+import com.drwho174.infusioncalc.ui.viewmodel.ArchiveViewModel
 import com.drwho174.infusioncalc.ui.viewmodel.CalculatorViewModel
 import com.drwho174.infusioncalc.ui.viewmodel.CatalogViewModel
 import com.drwho174.infusioncalc.ui.viewmodel.EditorViewModel
@@ -54,6 +55,7 @@ val appModule =
         viewModel { AppViewModel(get()) }
         viewModel { WeightViewModel(get()) }
         viewModel { CatalogViewModel(get(), get(), get()) }
+        viewModel { ArchiveViewModel(get()) }
         viewModel { FolderSettingsViewModel(get()) }
         viewModel { (drugId: String) -> CalculatorViewModel(drugId, get(), get(), get()) }
         viewModel { (drugId: String) ->

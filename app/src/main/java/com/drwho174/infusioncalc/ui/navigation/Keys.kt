@@ -13,6 +13,9 @@ data object WeightKey : NavKey
 data object CatalogKey : NavKey
 
 @Serializable
+data object ArchiveKey : NavKey
+
+@Serializable
 data class CalculatorKey(
     val drugId: String,
 ) : NavKey

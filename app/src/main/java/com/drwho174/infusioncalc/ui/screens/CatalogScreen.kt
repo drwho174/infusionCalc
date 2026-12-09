@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions")
+@file:Suppress("TooManyFunctions", "MatchingDeclarationName")
 
 package com.drwho174.infusioncalc.ui.screens
 
@@ -26,11 +26,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -41,14 +44,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,13 +75,27 @@ import com.drwho174.infusioncalc.ui.components.AddDrugsToFolderDialog
 import com.drwho174.infusioncalc.ui.components.FolderEditDialog
 import com.drwho174.infusioncalc.ui.display
 import com.drwho174.infusioncalc.ui.isEnglishUi
+import com.drwho174.infusioncalc.ui.navigation.ArchiveUndoEvent
+import com.drwho174.infusioncalc.ui.viewmodel.ArchiveRestoreFeedback
 import com.drwho174.infusioncalc.ui.viewmodel.CatalogUiState
 import com.drwho174.infusioncalc.ui.viewmodel.CatalogViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import java.math.BigDecimal
+
+internal sealed interface CatalogNotification {
+    data object Undo : CatalogNotification
+
+    data class Restore(
+        val feedback: ArchiveRestoreFeedback,
+        val displacedUndoToken: Long?,
+    ) : CatalogNotification
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 fun CatalogScreen(
     viewModel: CatalogViewModel,
     onOpenDrug: (String) -> Unit,
@@ -79,9 +103,20 @@ fun CatalogScreen(
     onAddDrug: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditWeight: () -> Unit = {},
+    onOpenArchive: () -> Unit = {},
+    pendingUndo: ArchiveUndoEvent? = null,
+    onUndoConsumed: (Long) -> Boolean = { true },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoMessage = stringResource(R.string.drug_archived_snackbar)
+    val undoLabel = stringResource(R.string.undo)
+    val undoneMessage = stringResource(R.string.archive_undone)
+    val alreadyActiveMessage = stringResource(R.string.archive_already_active)
+    val notFoundMessage = stringResource(R.string.archive_not_found)
+    val builtInMessage = stringResource(R.string.archive_builtin)
+    val restoreFailedMessage = stringResource(R.string.archive_restore_failed)
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showAddDrugsDialog by remember { mutableStateOf(false) }
     var pendingDeleteFolder by remember { mutableStateOf<Folder?>(null) }
@@ -90,8 +125,75 @@ fun CatalogScreen(
 
     BackHandler { showExitDialog = true }
 
+    val notificationChannel = remember { Channel<CatalogNotification>(Channel.CONFLATED) }
+    val currentUndo by rememberUpdatedState(pendingUndo)
+
+    LaunchedEffect(pendingUndo?.token) {
+        if (pendingUndo != null) {
+            notificationChannel.trySend(CatalogNotification.Undo)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.restoreFeedback.collect { feedback ->
+            notificationChannel.trySend(
+                CatalogNotification.Restore(
+                    feedback = feedback,
+                    displacedUndoToken = currentUndo?.token,
+                ),
+            )
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        notificationChannel.receiveAsFlow().collectLatest { notification ->
+            when (notification) {
+                CatalogNotification.Undo -> {
+                    val event = currentUndo ?: return@collectLatest
+                    try {
+                        val result =
+                            snackbarHostState.showSnackbar(
+                                message = undoMessage,
+                                actionLabel = undoLabel,
+                                duration = SnackbarDuration.Long,
+                            )
+                        val accepted = onUndoConsumed(event.token)
+                        if (result == SnackbarResult.ActionPerformed && accepted) {
+                            viewModel.restoreArchived(event.drugId)
+                        }
+                    } finally {
+                        onUndoConsumed(event.token)
+                    }
+                }
+
+                is CatalogNotification.Restore -> {
+                    // Очищаем только тот Undo, который был вытеснен в момент
+                    // формирования уведомления. Новый Undo не должен страдать.
+                    notification.displacedUndoToken?.let(onUndoConsumed)
+                    val message =
+                        when (notification.feedback) {
+                            ArchiveRestoreFeedback.Restored -> undoneMessage
+                            ArchiveRestoreFeedback.AlreadyActive -> alreadyActiveMessage
+                            ArchiveRestoreFeedback.NotFound -> notFoundMessage
+                            ArchiveRestoreFeedback.BuiltIn -> builtInMessage
+                            ArchiveRestoreFeedback.Failed -> restoreFailedMessage
+                        }
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
+        }
+    }
+
+    val pendingUndoToken = pendingUndo?.token
+    DisposableEffect(pendingUndoToken) {
+        onDispose {
+            pendingUndoToken?.let { onUndoConsumed(it) }
+        }
+    }
+
     Scaffold(
-        topBar = { CatalogTopBar(onOpenSettings, state.weight, onEditWeight) },
+        topBar = { CatalogTopBar(onOpenSettings, state.weight, onEditWeight, onOpenArchive) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddDrug) {
                 Icon(
@@ -389,7 +491,9 @@ private fun CatalogTopBar(
     onOpenSettings: () -> Unit,
     weight: BigDecimal? = null,
     onEditWeight: () -> Unit = {},
+    onOpenArchive: () -> Unit = {},
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     TopAppBar(
         title = { Text(stringResource(R.string.catalog_title)) },
         actions = {
@@ -408,6 +512,24 @@ private fun CatalogTopBar(
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = stringResource(R.string.settings),
+                )
+            }
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.more_actions),
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.archive_entry)) },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenArchive()
+                    },
                 )
             }
         },
