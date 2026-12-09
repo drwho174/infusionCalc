@@ -1,9 +1,10 @@
 package com.drwho174.infusioncalc.data.seed
 
 import android.util.Log
+import com.drwho174.infusioncalc.domain.model.Drug
+import com.drwho174.infusioncalc.domain.repository.CatalogSeedWriter
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 
 /**
  * Досевает недостающие встроенные препараты и обновляет устаревшие (по [CatalogSeed.CATALOG_VERSION]),
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.first
  */
 class CatalogSeeder(
     private val repository: DrugRepository,
+    private val seedWriter: CatalogSeedWriter,
 ) {
     @Suppress("TooGenericExceptionCaught", "NestedBlockDepth")
     suspend fun seedMissing(): Boolean {
@@ -19,16 +21,14 @@ class CatalogSeeder(
         try {
             val existingBuiltIns =
                 repository
-                    .observeDrugs()
-                    .first()
+                    .getAllDrugsIncludingArchived()
                     .filter { it.isBuiltIn }
                     .associateBy { it.id }
             CatalogSeed.drugs().forEach { seed ->
                 val current = existingBuiltIns[seed.id]
-                val editedByUser = current != null && current.revision > 1
-                if (current == null || (!editedByUser && current.catalogVersion < seed.catalogVersion)) {
+                if (shouldSeed(current, seed.catalogVersion)) {
                     try {
-                        repository.save(seed)
+                        seedWriter.seedBuiltIn(seed)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -45,6 +45,17 @@ class CatalogSeeder(
         }
         return success
     }
+
+    private fun shouldSeed(
+        current: Drug?,
+        catalogVersion: Int,
+    ): Boolean =
+        when {
+            current?.archived == true -> false
+            current == null -> true
+            current.revision > 1 -> false
+            else -> current.catalogVersion < catalogVersion
+        }
 
     private companion object {
         const val TAG = "CatalogSeeder"

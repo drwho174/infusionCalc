@@ -5,6 +5,8 @@ import com.drwho174.infusioncalc.domain.model.ConcentrationMode
 import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.Drug
+import com.drwho174.infusioncalc.domain.repository.ArchiveResult
+import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.engine.TimeBase
@@ -12,6 +14,7 @@ import com.drwho174.infusioncalc.testutil.FakeDrugRepository
 import com.drwho174.infusioncalc.testutil.FakeFolderRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -65,7 +68,7 @@ class CalculatorViewModelTest {
         }
 
     @Test
-    fun `adding a concentration saves it and selects it`() =
+    fun `adding a concentration to built-in creates edition and keeps original`() =
         runTest(dispatcher) {
             val repository = FakeDrugRepository(listOf(drug()))
             val viewModel =
@@ -77,17 +80,116 @@ class CalculatorViewModelTest {
                 )
             val job = launch { viewModel.state.collect {} }
             advanceUntilIdle()
+            var saved = false
+            var copyId: String? = null
 
-            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("50"))
+            viewModel.addPreset(
+                amount = BigDecimal("8"),
+                amountUnit = AmountUnit.MG,
+                volumeMl = BigDecimal("50"),
+                onSaved = { saved = true },
+                onEditionCreated = { copyId = it },
+            )
             advanceUntilIdle()
 
-            val saved = repository.getDrug("norepinephrine")!!
-            assertEquals(2, saved.presets.size)
-            assertEquals(
-                saved.presets.last().id,
-                viewModel.state.value.preset
-                    ?.id,
+            assertTrue(saved)
+            assertNotNull(copyId)
+            assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            assertEquals(2, repository.getDrug(copyId!!)!!.presets.size)
+            assertEquals(2, repository.observeDrugs().first().size)
+            job.cancel()
+        }
+
+    @Test
+    fun `repeated preset add keeps one edition`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drug()))
+            val viewModel =
+                CalculatorViewModel(
+                    "norepinephrine",
+                    repository,
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var copyId: String? = null
+
+            viewModel.addPreset(
+                amount = BigDecimal("8"),
+                amountUnit = AmountUnit.MG,
+                volumeMl = BigDecimal("50"),
+                onEditionCreated = { copyId = it },
             )
+            advanceUntilIdle()
+            viewModel.addPreset(
+                amount = BigDecimal("16"),
+                amountUnit = AmountUnit.MG,
+                volumeMl = BigDecimal("100"),
+                onEditionCreated = { copyId = it },
+            )
+            advanceUntilIdle()
+
+            assertNotNull(copyId)
+            assertEquals(
+                1,
+                repository
+                    .observeDrugs()
+                    .first()
+                    .count { it.derivedFromId == "norepinephrine" },
+            )
+            assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            job.cancel()
+        }
+
+    @Test
+    fun `preset added to built-in keeps existing user edition fields`() =
+        runTest(dispatcher) {
+            val source = drug()
+            val repository = FakeDrugRepository(listOf(source))
+            val editedSource =
+                source.copy(
+                    nameRu = "Моя редакция",
+                    schemes =
+                        source.schemes.map {
+                            it.copy(
+                                indication = "Моё показание",
+                                doseMin = BigDecimal("2"),
+                                doseMax = BigDecimal("4"),
+                            )
+                        },
+                    presets = source.presets.map { it.copy(amount = BigDecimal("8")) },
+                )
+            val edition = (repository.saveUserEdition(source.id, editedSource) as EditionSaveResult.Saved).drug
+            val viewModel =
+                CalculatorViewModel(
+                    source.id,
+                    repository,
+                    WeightStore(),
+                    FakeFolderRepository(),
+                )
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var copyId: String? = null
+
+            viewModel.addPreset(
+                amount = BigDecimal("16"),
+                amountUnit = AmountUnit.MG,
+                volumeMl = BigDecimal("100"),
+                onEditionCreated = { copyId = it },
+            )
+            advanceUntilIdle()
+
+            assertEquals(edition.id, copyId)
+            val updated = repository.getDrug(edition.id)!!
+            assertEquals("Моя редакция", updated.nameRu)
+            assertEquals("Моё показание", updated.schemes.single().indication)
+            assertEquals(BigDecimal("2"), updated.schemes.single().doseMin)
+            assertEquals(edition.defaultSchemeId, updated.defaultSchemeId)
+            assertEquals(edition.presets.single().id, updated.presets.first().id)
+            assertEquals(BigDecimal("8"), updated.presets.first().amount)
+            assertEquals(2, updated.presets.size)
+            assertEquals(1, repository.getDrug(source.id)!!.presets.size)
             job.cancel()
         }
 
@@ -118,18 +220,21 @@ class CalculatorViewModelTest {
             assertFalse(savedCallback)
 
             repository.failSave = false
-            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("50")) { savedCallback = true }
+            var copyId: String? = null
+            viewModel.addPreset(
+                amount = BigDecimal("8"),
+                amountUnit = AmountUnit.MG,
+                volumeMl = BigDecimal("50"),
+                onSaved = { savedCallback = true },
+                onEditionCreated = { copyId = it },
+            )
             advanceUntilIdle()
 
-            val saved = repository.getDrug("norepinephrine")!!
-            assertEquals(2, saved.presets.size)
-            assertEquals(
-                saved.presets.last().id,
-                viewModel.state.value.preset
-                    ?.id ?: "",
-            )
-            assertFalse(viewModel.state.value.saveError)
             assertTrue(savedCallback)
+            assertNotNull(copyId)
+            assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            assertEquals(2, repository.getDrug(copyId!!)!!.presets.size)
+            assertFalse(viewModel.state.value.saveError)
             job.cancel()
         }
 
@@ -156,7 +261,8 @@ class CalculatorViewModelTest {
 
             assertTrue(called)
             assertFalse(viewModel.state.value.saveError)
-            assertEquals(2, repository.getDrug("norepinephrine")!!.presets.size)
+            assertEquals(1, repository.getDrug("norepinephrine")!!.presets.size)
+            assertEquals(2, repository.observeDrugs().first().size)
             job.cancel()
         }
 
@@ -343,7 +449,7 @@ class CalculatorViewModelTest {
         }
 
     @Test
-    fun `delete removes a user-created drug`() =
+    fun `delete archives a user-created drug`() =
         runTest(dispatcher) {
             val userDrug = drug().copy(id = "custom", isBuiltIn = false)
             val repository = FakeDrugRepository(listOf(userDrug))
@@ -356,7 +462,90 @@ class CalculatorViewModelTest {
             advanceUntilIdle()
 
             assertTrue(deleted)
-            assertNull(repository.getDrug("custom"))
+            assertTrue(repository.getDrug("custom")!!.archived)
+            assertEquals(listOf("custom"), repository.getArchivedDrugs().map { it.id })
+            job.cancel()
+        }
+
+    @Test
+    fun `delete exposes built-in result and does not navigate`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drug()))
+            val viewModel = CalculatorViewModel("norepinephrine", repository, WeightStore(), FakeFolderRepository())
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var deleted = false
+
+            viewModel.delete { deleted = true }
+            advanceUntilIdle()
+
+            assertFalse(deleted)
+            assertEquals(ArchiveResult.BuiltIn, viewModel.state.value.deleteResult)
+            job.cancel()
+        }
+
+    @Test
+    fun `delete callback failure is not reported as archive failure`() =
+        runTest(dispatcher) {
+            val userDrug = drug().copy(id = "custom", isBuiltIn = false)
+            val repository = FakeDrugRepository(listOf(userDrug))
+            val viewModel = CalculatorViewModel("custom", repository, WeightStore(), FakeFolderRepository())
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var called = false
+
+            viewModel.delete {
+                called = true
+                error("navigation failure")
+            }
+            advanceUntilIdle()
+
+            assertTrue(called)
+            assertFalse(viewModel.state.value.deleteFailed)
+            assertEquals(ArchiveResult.Archived, viewModel.state.value.deleteResult)
+            assertTrue(repository.getDrug("custom")!!.archived)
+            job.cancel()
+        }
+
+    @Test
+    fun `delete failure is reported and does not navigate`() =
+        runTest(dispatcher) {
+            val userDrug = drug().copy(id = "custom", isBuiltIn = false)
+            val repository =
+                FakeDrugRepository(listOf(userDrug)).apply {
+                    deleteFailure = IllegalStateException("room failure")
+                }
+            val viewModel = CalculatorViewModel("custom", repository, WeightStore(), FakeFolderRepository())
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var deleted = false
+
+            viewModel.delete { deleted = true }
+            advanceUntilIdle()
+
+            assertFalse(deleted)
+            assertTrue(viewModel.state.value.deleteFailed)
+            assertNull(viewModel.state.value.deleteResult)
+            job.cancel()
+        }
+
+    @Test
+    fun `repeated delete does not navigate twice`() =
+        runTest(dispatcher) {
+            val userDrug = drug().copy(id = "custom", isBuiltIn = false)
+            val repository = FakeDrugRepository(listOf(userDrug))
+            val viewModel = CalculatorViewModel("custom", repository, WeightStore(), FakeFolderRepository())
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            var deletions = 0
+
+            viewModel.delete { deletions++ }
+            advanceUntilIdle()
+            viewModel.delete { deletions++ }
+            advanceUntilIdle()
+
+            assertEquals(1, deletions)
+            assertEquals(ArchiveResult.AlreadyArchived, viewModel.state.value.deleteResult)
             job.cancel()
         }
 
@@ -374,6 +563,7 @@ class CalculatorViewModelTest {
 
             assertFalse(deleted)
             assertNotNull(repository.getDrug("norepinephrine"))
+            assertFalse(repository.getDrug("norepinephrine")!!.archived)
             job.cancel()
         }
 

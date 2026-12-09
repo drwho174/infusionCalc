@@ -3,6 +3,7 @@ package com.drwho174.infusioncalc.ui.viewmodel
 import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.convertAmountUnit
+import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.CalcResult
 import com.drwho174.infusioncalc.engine.HardLimitCheck
@@ -18,6 +19,9 @@ internal data class CalculatorForm(
     val source: InputSource = InputSource.DOSE,
     val presetId: String? = null,
     val saveError: Boolean = false,
+    val presetConflict: Boolean = false,
+    val deleteResult: ArchiveResult? = null,
+    val deleteFailed: Boolean = false,
 )
 
 internal data class ComputedValues(

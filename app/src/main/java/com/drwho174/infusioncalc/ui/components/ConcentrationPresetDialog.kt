@@ -33,7 +33,7 @@ import java.math.BigDecimal
 fun ConcentrationPresetDialog(
     initial: ConcentrationPreset?,
     onDismiss: () -> Unit,
-    saveError: Boolean = false,
+    errorText: String? = null,
     onSave: (BigDecimal, AmountUnit, BigDecimal) -> Unit,
 ) {
     var amount by rememberSaveable { mutableStateOf(initial?.amount?.toPlainString() ?: "") }
@@ -95,9 +95,9 @@ fun ConcentrationPresetDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (saveError) {
+                if (errorText != null) {
                     Text(
-                        text = stringResource(R.string.preset_save_error),
+                        text = errorText,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )

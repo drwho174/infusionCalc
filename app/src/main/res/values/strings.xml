@@ -38,6 +38,8 @@
     <string name="user_edition_badge">My edition</string>
     <string name="edition_conflict">Multiple user copies of this drug exist. Resolve them before editing.</string>
     <string name="revision_conflict">This drug was changed by another editor. Reopen it before saving your changes.</string>
+    <string name="archived_conflict">This drug is archived. Restore it before editing.</string>
+    <string name="preset_edition_conflict">Cannot add this concentration to the built-in drug. Open or create a personal copy first.</string>
     <string name="catalog_search">Search by name</string>
     <string name="empty_all_title">Catalog is empty</string>
     <string name="empty_body">Add a drug with its concentration and dose units</string>

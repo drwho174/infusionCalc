@@ -16,6 +16,10 @@ abstract class DrugDao {
     abstract fun observeDrugs(): Flow<List<DrugWithDetails>>
 
     @Transaction
+    @Query("SELECT * FROM drugs WHERE archived = 1 ORDER BY nameRu COLLATE NOCASE")
+    abstract fun observeArchivedDrugs(): Flow<List<DrugWithDetails>>
+
+    @Transaction
     @Query("SELECT * FROM drugs WHERE id = :id")
     abstract fun observeDrug(id: String): Flow<DrugWithDetails?>
 
@@ -26,6 +30,20 @@ abstract class DrugDao {
     @Transaction
     @Query("SELECT * FROM drugs WHERE archived = 0")
     abstract suspend fun getAllDrugs(): List<DrugWithDetails>
+
+    @Transaction
+    @Query("SELECT * FROM drugs WHERE archived = 1")
+    abstract suspend fun getArchivedDrugs(): List<DrugWithDetails>
+
+    @Transaction
+    @Query("SELECT * FROM drugs")
+    abstract suspend fun getAllDrugsIncludingArchived(): List<DrugWithDetails>
+
+    @Query("UPDATE drugs SET archived = 1 WHERE id = :id AND isBuiltIn = 0 AND archived = 0")
+    abstract suspend fun archiveDrug(id: String): Int
+
+    @Query("UPDATE drugs SET archived = 0 WHERE id = :id AND isBuiltIn = 0 AND archived = 1")
+    abstract suspend fun restoreDrug(id: String): Int
 
     @Upsert
     abstract suspend fun insertDrug(drug: DrugEntity)

@@ -12,8 +12,10 @@ import com.drwho174.infusioncalc.data.session.DataStoreTciSessionStore
 import com.drwho174.infusioncalc.data.session.TciSessionStore
 import com.drwho174.infusioncalc.data.settings.SettingsRepository
 import com.drwho174.infusioncalc.domain.WeightStore
+import com.drwho174.infusioncalc.domain.repository.CatalogSeedWriter
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
+import com.drwho174.infusioncalc.domain.repository.LegacyBuiltInWriter
 import com.drwho174.infusioncalc.notif.TciNotificationController
 import com.drwho174.infusioncalc.notif.TciNotifier
 import com.drwho174.infusioncalc.ui.viewmodel.AppViewModel
@@ -40,12 +42,14 @@ val appModule =
         single<DrugDao> { get<AppDatabase>().drugDao() }
         single<FolderDao> { get<AppDatabase>().folderDao() }
         single<DrugRepository> { RoomDrugRepository(get()) }
+        single<CatalogSeedWriter> { get<DrugRepository>() as CatalogSeedWriter }
+        single<LegacyBuiltInWriter> { get<DrugRepository>() as LegacyBuiltInWriter }
         single<FolderRepository> { RoomFolderRepository(get()) }
         single { SettingsRepository(androidContext()) }
         single<TciSessionStore> { DataStoreTciSessionStore(androidContext()) }
         single { WeightStore() }
         single<TciNotifier> { TciNotificationController(androidContext()) }
-        single { CatalogSeeder(get()) }
+        single { CatalogSeeder(get(), get()) }
 
         viewModel { AppViewModel(get()) }
         viewModel { WeightViewModel(get()) }
@@ -53,7 +57,7 @@ val appModule =
         viewModel { FolderSettingsViewModel(get()) }
         viewModel { (drugId: String) -> CalculatorViewModel(drugId, get(), get(), get()) }
         viewModel { (drugId: String) ->
-            EditorViewModel(drugId.takeIf { it.isNotBlank() }, get())
+            EditorViewModel(drugId.takeIf { it.isNotBlank() }, get(), get())
         }
         viewModel { TciViewModel(get(), get(), get()) }
     }

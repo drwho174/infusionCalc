@@ -10,6 +10,7 @@ import com.drwho174.infusioncalc.domain.model.DrugClass
 import com.drwho174.infusioncalc.domain.model.Verification
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
+import com.drwho174.infusioncalc.domain.repository.LegacyBuiltInWriter
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
@@ -28,6 +29,7 @@ data class EditorUiState(
     val isSaving: Boolean = false,
     val editionConflict: Boolean = false,
     val revisionConflict: Boolean = false,
+    val archivedConflict: Boolean = false,
     val name: String = "",
     val unit: AmountUnit = AmountUnit.MCG,
     val perKg: Boolean = false,
@@ -68,6 +70,9 @@ private data class EditableDrug(
 class EditorViewModel(
     private val initialDrugId: String?,
     private val repository: DrugRepository,
+    private val legacyWriter: LegacyBuiltInWriter =
+        repository as? LegacyBuiltInWriter
+            ?: error("DrugRepository must implement LegacyBuiltInWriter"),
 ) : ViewModel() {
     private var existing: Drug? = null
     private var existingDrugs: List<Drug> = emptyList()
@@ -285,6 +290,12 @@ class EditorViewModel(
                                     editionConflict = true,
                                     valid = false,
                                 )
+                        EditionSaveResult.ArchivedConflict ->
+                            _state.value =
+                                _state.value.copy(
+                                    archivedConflict = true,
+                                    valid = false,
+                                )
                     }
                 } else if (existingUserDrug != null) {
                     when (val result = repository.saveExistingUserEdition(draft, existingUserDrug.revision)) {
@@ -295,9 +306,19 @@ class EditorViewModel(
                                     revisionConflict = true,
                                     valid = false,
                                 )
+                        EditionSaveResult.ArchivedConflict ->
+                            _state.value =
+                                _state.value.copy(
+                                    archivedConflict = true,
+                                    valid = false,
+                                )
                     }
                 } else {
-                    repository.save(draft)
+                    if (base?.isBuiltIn == true) {
+                        legacyWriter.saveLegacyBuiltIn(draft)
+                    } else {
+                        repository.save(draft)
+                    }
                     notifySaved(onSaved, draft.id)
                 }
             } catch (e: CancellationException) {
@@ -334,6 +355,7 @@ class EditorViewModel(
         val valid =
             !state.editionConflict &&
                 !state.revisionConflict &&
+                !state.archivedConflict &&
                 state.name.isNotBlank() &&
                 !duplicate &&
                 state.presets.isNotEmpty() &&

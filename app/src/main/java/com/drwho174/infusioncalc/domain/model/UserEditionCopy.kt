@@ -44,6 +44,37 @@ internal fun Drug.createUserEdition(newId: String = UUID.randomUUID().toString()
 internal fun Drug.toUserEdition(newId: String = UUID.randomUUID().toString()): Drug = createUserEdition(newId).drug
 
 /**
+ * Добавляет в существующую редакцию только новые пресеты из [this] (черновика built-in).
+ * Поля редакции, её схемы и существующие пресеты не перезаписываются.
+ */
+internal fun Drug.addPresetsToUserEdition(
+    target: Drug,
+    presetIds: Map<String, String>,
+): Drug {
+    val knownSourcePresetIds = presetIds.keys
+    val existingValues = target.presets.toSet()
+    val additions =
+        presets
+            .filter { it.id !in knownSourcePresetIds }
+            .map { it.copy(id = UUID.randomUUID().toString(), drugId = target.id) }
+            .filterNot { candidate -> existingValues.any { it.sameConcentration(candidate) } }
+    if (additions.isEmpty()) return target
+    return target.copy(
+        presets = target.presets + additions,
+        revision = target.revision + 1,
+        updatedAt = System.currentTimeMillis(),
+    )
+}
+
+private fun ConcentrationPreset.sameConcentration(other: ConcentrationPreset): Boolean =
+    mode == other.mode &&
+        amount == other.amount &&
+        amountUnit == other.amountUnit &&
+        volumeMl == other.volumeMl &&
+        ampouleConcentration == other.ampouleConcentration &&
+        ampouleVolumeMl == other.ampouleVolumeMl
+
+/**
  * Обновляет существующую пользовательскую копию текущим состоянием формы.
  *
  * [schemeIds]/[presetIds] — карта «исходный ID built-in → ID копии»,

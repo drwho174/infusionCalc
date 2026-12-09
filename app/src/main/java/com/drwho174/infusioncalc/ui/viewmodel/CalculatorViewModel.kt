@@ -8,7 +8,9 @@ import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.model.Folder
+import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
+import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
 import com.drwho174.infusioncalc.domain.repository.FolderRepository
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.CalcResult
@@ -52,6 +54,9 @@ data class CalculatorUiState(
     val folders: List<Folder> = emptyList(),
     val drugFolderIds: Set<String> = emptySet(),
     val saveError: Boolean = false,
+    val presetConflict: Boolean = false,
+    val deleteResult: ArchiveResult? = null,
+    val deleteFailed: Boolean = false,
     val hardLimits: HardLimitCheck =
         HardLimitCheck(
             maxDose = HardLimitStatus.NotSet,
@@ -68,6 +73,7 @@ class CalculatorViewModel(
     private val folderRepository: FolderRepository,
 ) : ViewModel() {
     private val form = MutableStateFlow(CalculatorForm())
+    private var deleteInFlight = false
 
     init {
         weightStore.onDrugOpened(drugId)
@@ -143,11 +149,11 @@ class CalculatorViewModel(
     }
 
     fun onPresetSelected(preset: ConcentrationPreset) {
-        form.update { it.copy(presetId = preset.id, saveError = false) }
+        form.update { it.copy(presetId = preset.id, saveError = false, presetConflict = false) }
     }
 
     fun clearPresetError() {
-        form.update { it.copy(saveError = false) }
+        form.update { it.copy(saveError = false, presetConflict = false) }
     }
 
     /** Новая концентрация из блока выбора на экране расчёта. */
@@ -157,6 +163,7 @@ class CalculatorViewModel(
         amountUnit: AmountUnit,
         volumeMl: BigDecimal,
         onSaved: () -> Unit = {},
+        onEditionCreated: (String) -> Unit = {},
     ) {
         val drug = state.value.drug ?: return
         val existing =
@@ -167,11 +174,11 @@ class CalculatorViewModel(
                     it.volumeMl?.compareTo(volumeMl) == 0
             }
         if (existing != null) {
-            form.update { it.copy(presetId = existing.id, saveError = false) }
+            form.update { it.copy(presetId = existing.id, saveError = false, presetConflict = false) }
             onSaved()
             return
         }
-        form.update { it.copy(saveError = false) }
+        form.update { it.copy(saveError = false, presetConflict = false) }
         val preset =
             ConcentrationPreset(
                 id = UUID.randomUUID().toString(),
@@ -181,28 +188,35 @@ class CalculatorViewModel(
                 amountUnit = amountUnit,
                 volumeMl = volumeMl,
             )
+        val updated =
+            drug.copy(
+                presets = drug.presets + preset,
+                revision = drug.revision + 1,
+                updatedAt = System.currentTimeMillis(),
+            )
         viewModelScope.launch {
             try {
-                repository.save(
-                    drug.copy(
-                        presets = drug.presets + preset,
-                        revision = drug.revision + 1,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
+                if (drug.isBuiltIn) {
+                    when (val result = repository.addPresetToUserEdition(drug, preset)) {
+                        is EditionSaveResult.Saved -> {
+                            form.update { it.copy(presetId = null, saveError = false, presetConflict = false) }
+                            notifyPresetSaved(onEditionCreated, result.drug.id)
+                            onSavedSafely(onSaved)
+                        }
+
+                        EditionSaveResult.Conflict,
+                        EditionSaveResult.ArchivedConflict,
+                        -> form.update { it.copy(presetConflict = true) }
+                    }
+                } else {
+                    repository.save(updated)
+                    form.update { it.copy(presetId = preset.id, saveError = false, presetConflict = false) }
+                    onSavedSafely(onSaved)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 form.update { it.copy(saveError = true) }
-                return@launch
-            }
-            form.update { it.copy(presetId = preset.id, saveError = false) }
-            try {
-                onSaved()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Ошибка навигации не является ошибкой сохранения.
             }
         }
     }
@@ -220,13 +234,68 @@ class CalculatorViewModel(
         }
     }
 
-    /** Удаляет пользовательский препарат; встроенные удалять нельзя. */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun notifyPresetSaved(
+        onEditionCreated: (String) -> Unit,
+        copyId: String,
+    ) {
+        try {
+            onEditionCreated(copyId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ошибка навигации не является ошибкой сохранения.
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun onSavedSafely(onSaved: () -> Unit) {
+        try {
+            onSaved()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ошибка закрытия диалога не является ошибкой сохранения.
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun onDeletedSafely(onDeleted: () -> Unit) {
+        try {
+            onDeleted()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ошибка навигации не является ошибкой архивирования.
+        }
+    }
+
+    /** Архивирует пользовательский препарат; встроенные удалять/архивировать нельзя. */
+    @Suppress("ReturnCount", "TooGenericExceptionCaught", "SwallowedException")
     fun delete(onDeleted: () -> Unit) {
         val drug = state.value.drug ?: return
-        if (drug.isBuiltIn) return
+        if (deleteInFlight) return
+        if (drug.isBuiltIn) {
+            form.update { it.copy(deleteResult = ArchiveResult.BuiltIn, deleteFailed = false) }
+            return
+        }
+        deleteInFlight = true
         viewModelScope.launch {
-            repository.delete(drug.id)
-            onDeleted()
+            var archived = false
+            try {
+                val result = repository.delete(drug.id)
+                form.update { it.copy(deleteResult = result, deleteFailed = false) }
+                archived = result == ArchiveResult.Archived
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                form.update { it.copy(deleteResult = null, deleteFailed = true) }
+            } finally {
+                deleteInFlight = false
+            }
+            if (archived) {
+                onDeletedSafely(onDeleted)
+            }
         }
     }
 
@@ -267,6 +336,9 @@ class CalculatorViewModel(
             folders = folders,
             drugFolderIds = drugFolderIds,
             saveError = formState.saveError,
+            presetConflict = formState.presetConflict,
+            deleteResult = formState.deleteResult,
+            deleteFailed = formState.deleteFailed,
             hardLimits = values.hardLimits,
         )
     }

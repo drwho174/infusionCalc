@@ -1,5 +1,6 @@
 package com.drwho174.infusioncalc.domain.repository
 
+import com.drwho174.infusioncalc.domain.model.ConcentrationPreset
 import com.drwho174.infusioncalc.domain.model.Drug
 import kotlinx.coroutines.flow.Flow
 
@@ -9,14 +10,37 @@ sealed interface EditionSaveResult {
     ) : EditionSaveResult
 
     data object Conflict : EditionSaveResult
+
+    data object ArchivedConflict : EditionSaveResult
 }
 
+sealed interface ArchiveResult {
+    data object Archived : ArchiveResult
+
+    data object Restored : ArchiveResult
+
+    data object AlreadyArchived : ArchiveResult
+
+    data object AlreadyActive : ArchiveResult
+
+    data object BuiltIn : ArchiveResult
+
+    data object NotFound : ArchiveResult
+}
+
+@Suppress("TooManyFunctions")
 interface DrugRepository {
     fun observeDrugs(): Flow<List<Drug>>
+
+    fun observeArchivedDrugs(): Flow<List<Drug>>
 
     fun observeDrug(id: String): Flow<Drug?>
 
     suspend fun getDrug(id: String): Drug?
+
+    suspend fun getArchivedDrugs(): List<Drug>
+
+    suspend fun getAllDrugsIncludingArchived(): List<Drug>
 
     suspend fun save(drug: Drug)
 
@@ -38,5 +62,16 @@ interface DrugRepository {
         expectedRevision: Int,
     ): EditionSaveResult
 
-    suspend fun delete(id: String)
+    /** Добавляет пресет в существующую редакцию, не перезаписывая её поля. */
+    suspend fun addPresetToUserEdition(
+        source: Drug,
+        preset: ConcentrationPreset,
+    ): EditionSaveResult
+
+    suspend fun archive(id: String): ArchiveResult
+
+    suspend fun restore(id: String): ArchiveResult
+
+    /** Пользовательское удаление: мягкое архивирование. */
+    suspend fun delete(id: String): ArchiveResult
 }

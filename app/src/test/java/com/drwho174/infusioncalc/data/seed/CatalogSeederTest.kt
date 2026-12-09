@@ -4,6 +4,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.drwho174.infusioncalc.data.RoomDrugRepository
 import com.drwho174.infusioncalc.data.local.AppDatabase
+import com.drwho174.infusioncalc.data.local.toEntity
 import com.drwho174.infusioncalc.testutil.FakeDrugRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -43,9 +44,26 @@ class CatalogSeederTest {
     }
 
     @Test
+    fun `archived built-in is not restored or overwritten by seeder`() =
+        runBlocking {
+            val seeder = CatalogSeeder(repository, repository)
+            seeder.seedMissing()
+            val target = repository.observeDrugs().first().first()
+
+            db.drugDao().insertDrug(target.copy(archived = true, nameRu = "Archived").toEntity())
+
+            assertTrue(seeder.seedMissing())
+
+            val archived = repository.getDrug(target.id)!!
+            assertTrue(archived.archived)
+            assertEquals("Archived", archived.nameRu)
+            assertTrue(repository.observeDrugs().first().none { it.id == target.id })
+        }
+
+    @Test
     fun `seed creates unique drugs exactly once`() =
         runBlocking {
-            CatalogSeeder(repository).seedMissing()
+            CatalogSeeder(repository, repository).seedMissing()
             val drugs = repository.observeDrugs().first()
 
             assertEquals(CatalogSeed.drugs().size, drugs.size)
@@ -70,11 +88,11 @@ class CatalogSeederTest {
     @Test
     fun `user edit of a built-in is preserved and does not duplicate`() =
         runBlocking {
-            val seeder = CatalogSeeder(repository)
+            val seeder = CatalogSeeder(repository, repository)
             seeder.seedMissing()
             val before = repository.observeDrugs().first()
             val target = before.first { it.id == "norepinephrine" }
-            repository.save(
+            repository.saveLegacyBuiltIn(
                 target.copy(
                     nameRu = "Норадреналин (изм.)",
                     revision = target.revision + 1,
@@ -95,7 +113,7 @@ class CatalogSeederTest {
     fun `seed failure is reported and can be retried`() =
         runBlocking {
             val repository = FakeDrugRepository()
-            val seeder = CatalogSeeder(repository)
+            val seeder = CatalogSeeder(repository, repository)
             repository.failSave = true
 
             assertFalse(seeder.seedMissing())
@@ -109,7 +127,7 @@ class CatalogSeederTest {
     fun `seed cancellation is propagated`() {
         val repository = FakeDrugRepository()
         repository.saveFailure = kotlinx.coroutines.CancellationException("cancelled")
-        val seeder = CatalogSeeder(repository)
+        val seeder = CatalogSeeder(repository, repository)
 
         org.junit.Assert.assertThrows(kotlinx.coroutines.CancellationException::class.java) {
             runBlocking { seeder.seedMissing() }
@@ -119,7 +137,7 @@ class CatalogSeederTest {
     @Test
     fun `second seed run does not duplicate rows`() =
         runBlocking {
-            val seeder = CatalogSeeder(repository)
+            val seeder = CatalogSeeder(repository, repository)
             seeder.seedMissing()
             val first = repository.observeDrugs().first()
 

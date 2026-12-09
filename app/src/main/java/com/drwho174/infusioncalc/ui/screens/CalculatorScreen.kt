@@ -70,6 +70,7 @@ fun CalculatorScreen(
     viewModel: CalculatorViewModel,
     onBack: () -> Unit,
     onEditDrug: () -> Unit,
+    onEditionCreated: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -83,6 +84,7 @@ fun CalculatorScreen(
         viewModel = viewModel,
         onBack = onBack,
         onEditDrug = onEditDrug,
+        onEditionCreated = onEditionCreated,
     )
 }
 
@@ -94,6 +96,7 @@ private fun CalculatorContent(
     viewModel: CalculatorViewModel,
     onBack: () -> Unit,
     onEditDrug: () -> Unit,
+    onEditionCreated: (String) -> Unit,
 ) {
     val drug = state.drug ?: return
     var showFolders by remember { mutableStateOf(false) }
@@ -283,6 +286,14 @@ private fun CalculatorContent(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            if (state.presetConflict) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.preset_edition_conflict),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             Row(
@@ -426,9 +437,20 @@ private fun CalculatorContent(
                 presetDialogOpen = false
                 viewModel.clearPresetError()
             },
-            saveError = state.saveError,
+            errorText =
+                when {
+                    state.presetConflict -> stringResource(R.string.preset_edition_conflict)
+                    state.saveError -> stringResource(R.string.preset_save_error)
+                    else -> null
+                },
             onSave = { amount, unit, volume ->
-                viewModel.addPreset(amount, unit, volume) { presetDialogOpen = false }
+                viewModel.addPreset(
+                    amount = amount,
+                    amountUnit = unit,
+                    volumeMl = volume,
+                    onSaved = { presetDialogOpen = false },
+                    onEditionCreated = onEditionCreated,
+                )
             },
         )
     }

@@ -870,7 +870,7 @@ class EditorViewModelTest {
             advanceUntilIdle()
 
             assertNotNull(repository.getDrug("norepinephrine"))
-            assertNull(repository.getDrug(copyId))
+            assertTrue(repository.getDrug(copyId)!!.archived)
             assertEquals(1, repository.observeDrugs().first().size)
         }
 

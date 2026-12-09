@@ -290,6 +290,13 @@ fun EditorScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            if (state.archivedConflict) {
+                Text(
+                    text = stringResource(R.string.archived_conflict),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
 
             Spacer(Modifier.height(24.dp))
             Button(

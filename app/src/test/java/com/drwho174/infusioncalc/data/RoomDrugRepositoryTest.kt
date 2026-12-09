@@ -215,7 +215,7 @@ class RoomDrugRepositoryTest {
                         isBuiltIn = true,
                         presets = listOf(preset("p1", "d1")),
                     )
-            repository.save(source)
+            repository.seedBuiltIn(source)
             val copy = source.toUserEdition(newId = "copy-id")
             repository.save(copy)
 
@@ -234,7 +234,8 @@ class RoomDrugRepositoryTest {
             assertEquals("copy-id", savedCopy.presets.single().drugId)
 
             repository.delete("copy-id")
-            assertNull(repository.getDrug("copy-id"))
+            assertTrue(repository.getDrug("copy-id")!!.archived)
+            assertEquals(listOf("copy-id"), repository.getArchivedDrugs().map { it.id })
             assertNotNull(repository.getDrug("d1"))
         }
 
@@ -244,7 +245,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
 
             val result = repository.saveUserEdition("d1", source.copy(nameRu = "Edited"))
             val saved = (result as EditionSaveResult.Saved).drug
@@ -258,23 +259,33 @@ class RoomDrugRepositoryTest {
         }
 
     @Test
-    fun `saveUserEdition updates one existing copy without a duplicate`() =
+    fun `saveUserEdition adds preset to existing copy without overwriting it`() =
         runBlocking {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
             val first = (repository.saveUserEdition("d1", source) as EditionSaveResult.Saved).drug
 
             val second =
-                (repository.saveUserEdition("d1", source.copy(nameRu = "Edited")) as EditionSaveResult.Saved).drug
+                (
+                    repository.saveUserEdition(
+                        "d1",
+                        source.copy(
+                            presets =
+                                source.presets +
+                                    preset("p2", "d1").copy(amount = BigDecimal("2")),
+                        ),
+                    ) as EditionSaveResult.Saved
+                ).drug
 
             assertEquals(first.id, second.id)
             assertEquals(first.schemes.single().id, second.schemes.single().id)
-            assertEquals(first.presets.single().id, second.presets.single().id)
+            assertEquals(first.presets.single().id, second.presets.first().id)
+            assertEquals(2, second.presets.size)
             assertEquals(2, second.revision)
             assertEquals(2, repository.observeDrugs().first().size)
-            assertEquals("Edited", repository.getDrug(first.id)!!.nameRu)
+            assertEquals("Тест", repository.getDrug(first.id)!!.nameRu)
             assertEquals("Тест", repository.getDrug("d1")!!.nameRu)
         }
 
@@ -284,7 +295,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
             repository.save(source.toUserEdition(newId = "copy-1"))
             repository.save(source.toUserEdition(newId = "copy-2"))
 
@@ -302,7 +313,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
 
             val results =
                 listOf(
@@ -321,7 +332,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
             val second = RoomDrugRepository(db.drugDao())
 
             val results =
@@ -342,7 +353,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
             val copy = (repository.saveUserEdition("d1", source) as EditionSaveResult.Saved).drug
 
             val first = repository.saveExistingUserEdition(copy.copy(nameRu = "A", revision = 2), 1)
@@ -362,7 +373,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
             val copy = (repository.saveUserEdition("d1", source) as EditionSaveResult.Saved).drug
 
             val results =
@@ -383,7 +394,7 @@ class RoomDrugRepositoryTest {
             val source =
                 drug(defaultSchemeId = "s1", schemes = listOf(scheme("s1")))
                     .copy(isBuiltIn = true, presets = listOf(preset("p1", "d1")))
-            repository.save(source)
+            repository.seedBuiltIn(source)
             val copy = (repository.saveUserEdition("d1", source) as EditionSaveResult.Saved).drug
             repository.saveExistingUserEdition(copy.copy(nameRu = "A", revision = 2), 1)
             val stale =

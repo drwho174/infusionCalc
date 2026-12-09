@@ -129,6 +129,12 @@ fun AppNav(
                         viewModel = koinViewModel(key = key.drugId) { parametersOf(key.drugId) },
                         onBack = { backStack.removeLastOrNull() },
                         onEditDrug = { backStack.add(EditorKey(key.drugId)) },
+                        onEditionCreated = { newId ->
+                            if (backStack.lastOrNull() is CalculatorKey) {
+                                backStack.removeLastOrNull()
+                            }
+                            backStack.add(CalculatorKey(newId))
+                        },
                     )
                 }
                 entry<EditorKey> { key ->
