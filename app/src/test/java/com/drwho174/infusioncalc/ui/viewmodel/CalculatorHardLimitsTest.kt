@@ -4,12 +4,28 @@ import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.engine.TimeBase
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.math.BigDecimal
+import java.util.Locale
 
 class CalculatorHardLimitsTest {
+    private lateinit var previousLocale: Locale
+
+    @Before
+    fun setUp() {
+        previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+    }
+
+    @After
+    fun tearDown() {
+        Locale.setDefault(previousLocale)
+    }
+
     @Test
     fun `no limits means both statuses are not set`() {
         val values = calculate(dose = "8")
@@ -176,7 +192,7 @@ class CalculatorHardLimitsTest {
                 maxDose = "1",
             )
 
-        assertEquals("1", values.displayDose)
+        assertEquals("1.040", values.displayDose)
         assertExceeded(values.hardLimits.maxDose, "1.04", "1")
     }
 
@@ -297,7 +313,7 @@ class CalculatorHardLimitsTest {
                 maxDose = "1",
             )
 
-        assertEquals("1", values.displayResult)
+        assertEquals("1.040", values.displayResult)
         assertExceeded(values.hardLimits.maxDose, "1.04", "1")
     }
 

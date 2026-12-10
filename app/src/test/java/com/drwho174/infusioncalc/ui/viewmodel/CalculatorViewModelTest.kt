@@ -385,7 +385,7 @@ class CalculatorViewModelTest {
         }
 
     @Test
-    fun `four decimal dose stays exact in raw calculation`() =
+    fun `three decimal dose stays exact in raw calculation`() =
         runTest(dispatcher) {
             val viewModel =
                 CalculatorViewModel(
@@ -397,17 +397,17 @@ class CalculatorViewModelTest {
             val job = launch { viewModel.state.collect {} }
             advanceUntilIdle()
 
-            viewModel.onDoseChange("1.2345")
+            viewModel.onDoseChange("1.234")
             advanceUntilIdle()
 
-            assertEquals("1.2345", viewModel.state.value.displayDose)
-            assertEquals(0, BigDecimal("1.2345").compareTo(viewModel.state.value.doseValue))
-            assertEquals(0, BigDecimal("18.5175").compareTo(viewModel.state.value.rateValue))
+            assertEquals("1.234", viewModel.state.value.displayDose)
+            assertEquals(0, BigDecimal("1.234").compareTo(viewModel.state.value.doseValue))
+            assertEquals(0, BigDecimal("18.51").compareTo(viewModel.state.value.rateValue))
             job.cancel()
         }
 
     @Test
-    fun `accepted dose is not truncated after rejected fifth digit`() =
+    fun `accepted dose is not truncated after rejected fourth digit`() =
         runTest(dispatcher) {
             val viewModel =
                 CalculatorViewModel(
@@ -419,13 +419,13 @@ class CalculatorViewModelTest {
             val job = launch { viewModel.state.collect {} }
             advanceUntilIdle()
 
+            viewModel.onDoseChange("1.234")
+            advanceUntilIdle()
             viewModel.onDoseChange("1.2345")
             advanceUntilIdle()
-            viewModel.onDoseChange("1.23456")
-            advanceUntilIdle()
 
-            assertEquals("1.2345", viewModel.state.value.displayDose)
-            assertEquals(0, BigDecimal("1.2345").compareTo(viewModel.state.value.doseValue))
+            assertEquals("1.234", viewModel.state.value.displayDose)
+            assertEquals(0, BigDecimal("1.234").compareTo(viewModel.state.value.doseValue))
             job.cancel()
         }
 

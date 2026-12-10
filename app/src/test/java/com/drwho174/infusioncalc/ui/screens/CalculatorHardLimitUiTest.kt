@@ -101,14 +101,14 @@ class CalculatorHardLimitUiTest {
     }
 
     @Test
-    fun `dose field rejects fifth fractional digit`() {
-        show(drug(), dose = "1.2345")
+    fun `dose field rejects fourth fractional digit`() {
+        show(drug(), dose = "1.234")
 
-        composeRule.onNodeWithText("1.2345").performTextReplacement("1.23456")
+        composeRule.onNodeWithText("1.234").performTextReplacement("1.2345")
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("1.2345").assertExists()
-        composeRule.onNodeWithText("1.23456").assertDoesNotExist()
+        composeRule.onNodeWithText("1.234").assertExists()
+        composeRule.onNodeWithText("1.2345").assertDoesNotExist()
     }
 
     private fun show(

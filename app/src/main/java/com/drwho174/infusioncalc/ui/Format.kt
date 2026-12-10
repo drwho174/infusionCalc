@@ -3,7 +3,13 @@ package com.drwho174.infusioncalc.ui
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Locale
+
+/** Единая точность отображения вычисляемой дозы. */
+const val DOSE_DISPLAY_DECIMALS = 3
 
 /** Язык интерфейса следует системной локали: русский — только для ru. */
 fun isEnglishUi(): Boolean = Locale.getDefault().language != "ru"
@@ -12,6 +18,25 @@ fun BigDecimal?.display(): String {
     if (this == null) return "—"
     val stripped = this.stripTrailingZeros()
     return if (stripped.scale() < 0) stripped.setScale(0).toPlainString() else stripped.toPlainString()
+}
+
+/**
+ * Форматирует вычисляемую дозу ровно с [DOSE_DISPLAY_DECIMALS] знаками
+ * после разделителя текущей локали. Исходный BigDecimal не изменяется.
+ */
+fun formatDoseDisplay(
+    value: BigDecimal,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val pattern = "0." + "0".repeat(DOSE_DISPLAY_DECIMALS)
+    val format =
+        DecimalFormat(pattern, DecimalFormatSymbols.getInstance(locale)).apply {
+            roundingMode = RoundingMode.HALF_UP
+            isGroupingUsed = false
+            minimumFractionDigits = DOSE_DISPLAY_DECIMALS
+            maximumFractionDigits = DOSE_DISPLAY_DECIMALS
+        }
+    return format.format(value)
 }
 
 /** Оставляет цифры и один десятичный разделитель (запятая → точка). */

@@ -102,6 +102,12 @@
     <string name="concentration">Concentration</string>
     <string name="dose">Dose</string>
     <string name="rate">Infusion rate</string>
+    <string name="dose_whole">whole</string>
+    <string name="dose_tenths">tenths</string>
+    <string name="dose_hundredths">hundredths</string>
+    <string name="dose_thousandths">thousandths</string>
+    <string name="dose_increase_digit">Increase: %1$s</string>
+    <string name="dose_decrease_digit">Decrease: %1$s</string>
     <string name="decrease_dose">Decrease dose</string>
     <string name="increase_dose">Increase dose</string>
     <string name="rate_unit">mL/h</string>

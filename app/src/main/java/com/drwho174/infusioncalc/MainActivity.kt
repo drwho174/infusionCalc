@@ -16,17 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drwho174.infusioncalc.data.settings.AppSettings
 import com.drwho174.infusioncalc.ui.AppNav
+import com.drwho174.infusioncalc.ui.applyAppLocale
 import com.drwho174.infusioncalc.ui.theme.InfusionCalcTheme
 import com.drwho174.infusioncalc.ui.viewmodel.AppViewModel
 import org.koin.androidx.compose.koinViewModel
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private var openTci by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Locale.setDefault(resources.configuration.locales[0])
+        applyAppLocale(resources)
         // Extra из уведомления обрабатываем только при холодном старте.
         // При пересоздании Activity (смена языка, поворот) старый intent
         // не должен снова открывать TCI поверх текущего экрана.

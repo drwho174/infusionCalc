@@ -102,6 +102,12 @@
     <string name="concentration">Концентрация</string>
     <string name="dose">Доза</string>
     <string name="rate">Скорость инфузии</string>
+    <string name="dose_whole">целая</string>
+    <string name="dose_tenths">десятые</string>
+    <string name="dose_hundredths">сотые</string>
+    <string name="dose_thousandths">тысячные</string>
+    <string name="dose_increase_digit">Увеличить: %1$s</string>
+    <string name="dose_decrease_digit">Уменьшить: %1$s</string>
     <string name="decrease_dose">Уменьшить дозу</string>
     <string name="increase_dose">Увеличить дозу</string>
     <string name="rate_unit">мл/ч</string>

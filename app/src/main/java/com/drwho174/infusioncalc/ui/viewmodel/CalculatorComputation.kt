@@ -10,6 +10,7 @@ import com.drwho174.infusioncalc.engine.HardLimitCheck
 import com.drwho174.infusioncalc.engine.HardLimitChecker
 import com.drwho174.infusioncalc.engine.InfusionEngine
 import com.drwho174.infusioncalc.ui.display
+import com.drwho174.infusioncalc.ui.formatDoseDisplay
 import java.math.BigDecimal
 import com.drwho174.infusioncalc.engine.DoseScheme as EngineDoseScheme
 
@@ -62,7 +63,7 @@ internal fun computeValues(
         if (fromDose) {
             formState.doseText
         } else {
-            doseValue?.let { formatDoseValue(it, scheme?.doseDecimals) } ?: ""
+            doseValue?.let { formatDoseDisplay(it) } ?: ""
         }
     val displayRate =
         if (!fromDose) {
@@ -84,7 +85,7 @@ internal fun computeValues(
             if (fromDose) {
                 formatRateValue(it, scheme?.rateDecimals)
             } else {
-                formatDoseValue(it, scheme?.doseDecimals)
+                formatDoseDisplay(it)
             }
         }
     val hardLimits =
@@ -143,18 +144,10 @@ internal fun computeRawValues(
 }
 
 /**
- * Отображает вычисленное значение с учётом максимальной точности.
- * Если ненулевое значение после округления стало нулём, возвращает
- * нижнюю границу точности, например `<0.005` при precision = 2.
+ * Форматирует вычисленную скорость с учётом rateDecimals.
+ * Если ненулевая скорость после округления стала нулём, возвращает
+ * нижнюю границу точности, например `<0.005` при rateDecimals = 2.
  */
-private fun formatDoseValue(
-    value: BigDecimal,
-    decimals: Int?,
-): String =
-    formatComputedValue(value, decimals, fallbackDecimals = 3) { number, maxDecimals ->
-        InfusionEngine.formatDoseDisplay(number, maxDecimals)
-    }
-
 private fun formatRateValue(
     value: BigDecimal,
     decimals: Int?,

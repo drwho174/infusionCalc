@@ -2,9 +2,20 @@ package com.drwho174.infusioncalc.ui
 
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import com.drwho174.infusioncalc.data.settings.AppSettings
+import java.util.Locale
+
+/**
+ * Синхронизирует Locale.getDefault() с локалью Resources приложения.
+ * Resources уже учитывает per-app language (LocaleManager), поэтому это
+ * единый источник локали для форматтеров и isEnglishUi().
+ */
+fun applyAppLocale(resources: Resources) {
+    Locale.setDefault(resources.configuration.locales[0])
+}
 
 /**
  * Переключение языка приложения. На Android 13+ используется системный

@@ -31,7 +31,13 @@ import java.util.UUID
 
 enum class InputSource { DOSE, RATE }
 
-private const val MAX_INPUT_DECIMALS = 4
+/** Направление изменения выбранного десятичного разряда дозы. */
+enum class DoseDigitDirection { INCREASE, DECREASE }
+
+private const val MAX_DOSE_INPUT_DECIMALS = 3
+private const val MAX_RATE_INPUT_DECIMALS = 4
+private const val MIN_DOSE_PLACE = 0
+private const val MAX_DOSE_PLACE = 3
 
 data class CalculatorUiState(
     val isLoaded: Boolean = false,
@@ -91,13 +97,13 @@ class CalculatorViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalculatorUiState())
 
     fun onDoseChange(raw: String) {
-        normalizeDecimalInputOrNull(raw, MAX_INPUT_DECIMALS)?.let { text ->
+        normalizeDecimalInputOrNull(raw, MAX_DOSE_INPUT_DECIMALS)?.let { text ->
             form.update { it.copy(source = InputSource.DOSE, doseText = text) }
         }
     }
 
     fun onRateChange(raw: String) {
-        normalizeDecimalInputOrNull(raw, MAX_INPUT_DECIMALS)?.let { text ->
+        normalizeDecimalInputOrNull(raw, MAX_RATE_INPUT_DECIMALS)?.let { text ->
             form.update { it.copy(source = InputSource.RATE, rateText = text) }
         }
     }
@@ -137,6 +143,72 @@ class CalculatorViewModel(
                 if (nextDose.signum() <= 0) return
                 val nextRate =
                     (InfusionEngine.rate(nextDose, engineScheme, current.weight, concentration) as? CalcResult.Success)
+                        ?.value ?: return
+                form.update {
+                    it.copy(
+                        source = InputSource.RATE,
+                        rateText = nextRate.stripTrailingZeros().toPlainString(),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Изменяет raw-дозу на шаг выбранного десятичного разряда.
+     *
+     * place: 0 — целая часть (1), 1 — десятые (0,1), 2 — сотые (0,01), 3 — тысячные (0,001).
+     * В DOSE меняется doseText; в RATE доза восстанавливается из rate через engine,
+     * изменяется и пересчитывается обратно в rate. Отрицательный результат — no-op.
+     */
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    fun changeDoseAtPlace(
+        place: Int,
+        direction: DoseDigitDirection,
+    ) {
+        if (place !in MIN_DOSE_PLACE..MAX_DOSE_PLACE) return
+        val formState = form.value
+        val current = state.value
+        val step = BigDecimal.ONE.movePointLeft(place)
+        val delta = if (direction == DoseDigitDirection.INCREASE) step else step.negate()
+        when (formState.source) {
+            InputSource.DOSE -> {
+                val dose = formState.doseText.toBigDecimalOrNull() ?: return
+                val nextDose = dose.add(delta)
+                if (nextDose.signum() < 0) return
+                form.update {
+                    it.copy(
+                        source = InputSource.DOSE,
+                        doseText = nextDose.toPlainString(),
+                    )
+                }
+            }
+
+            InputSource.RATE -> {
+                val rate = formState.rateText.toBigDecimalOrNull() ?: return
+                // form обновляется синхронно, а state — асинхронно. Пресет и вес
+                // берём из актуальных источников, иначе быстрый клик после их
+                // изменения может использовать предыдущую концентрацию/вес.
+                val drug = current.drug ?: return
+                val scheme = drug.defaultScheme ?: return
+                // Явно выбранный пресет не подменяем default-пресетом:
+                // иначе изменение дозы незаметно применилось бы к другой концентрации.
+                val preset =
+                    if (formState.presetId == null) {
+                        drug.defaultPreset
+                    } else {
+                        drug.presets.firstOrNull { it.id == formState.presetId }
+                    } ?: return
+                val concentration = preset.concentrationIn(scheme.amountUnit) ?: return
+                val weight = weightStore.weight.value
+                val engineScheme = scheme.toEngine()
+                val dose =
+                    (InfusionEngine.dose(rate, engineScheme, weight, concentration) as? CalcResult.Success)
+                        ?.value ?: return
+                val nextDose = dose.add(delta)
+                if (nextDose.signum() < 0) return
+                val nextRate =
+                    (InfusionEngine.rate(nextDose, engineScheme, weight, concentration) as? CalcResult.Success)
                         ?.value ?: return
                 form.update {
                     it.copy(

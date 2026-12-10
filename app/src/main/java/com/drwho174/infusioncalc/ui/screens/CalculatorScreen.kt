@@ -19,8 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -48,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -59,6 +58,7 @@ import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.engine.HardLimitCheck
 import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.ui.components.ConcentrationPresetDialog
+import com.drwho174.infusioncalc.ui.components.DoseDigitPicker
 import com.drwho174.infusioncalc.ui.components.FolderNameField
 import com.drwho174.infusioncalc.ui.display
 import com.drwho174.infusioncalc.ui.displayLabel
@@ -112,7 +112,6 @@ private fun CalculatorContent(
     var presetDialogOpen by remember { mutableStateOf(false) }
     val scheme = state.scheme
     val preset = state.preset
-    val titrationStep = scheme?.titrationStep?.takeIf { it.signum() > 0 }
     val unitLabel = scheme?.let { schemeLabel(it.amountUnit, it.perKg, it.perTime) } ?: ""
     val resultUnit =
         when {
@@ -316,39 +315,21 @@ private fun CalculatorContent(
             }
 
             Spacer(Modifier.height(16.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                IconButton(
-                    onClick = viewModel::titrateDown,
-                    enabled = titrationStep != null,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.decrease_dose),
-                    )
-                }
-                OutlinedTextField(
-                    value = state.displayDose,
-                    onValueChange = viewModel::onDoseChange,
-                    label = { Text(stringResource(R.string.dose)) },
-                    suffix = { Text(unitLabel) },
-                    supportingText = { Text(rangeText) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = viewModel::titrateUp,
-                    enabled = titrationStep != null,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.increase_dose),
-                    )
-                }
-            }
+            DoseDigitPicker(
+                value = state.doseValue,
+                onChange = viewModel::changeDoseAtPlace,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.displayDose,
+                onValueChange = viewModel::onDoseChange,
+                label = { Text(stringResource(R.string.dose)) },
+                suffix = { Text(unitLabel) },
+                supportingText = { Text(rangeText) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth().testTag("dose_input"),
+            )
 
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
