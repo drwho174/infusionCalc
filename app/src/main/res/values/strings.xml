@@ -150,6 +150,17 @@
     <string name="per_hour">per hour</string>
     <string name="dose_range_positive_error">Value must be greater than zero</string>
     <string name="dose_range_order_error">Range start cannot exceed range end</string>
+    <string name="max_dose">Maximum dose limit</string>
+    <string name="max_rate">Maximum rate limit</string>
+    <string name="max_dose_error">Enter a positive number or leave empty</string>
+    <string name="max_rate_error">Enter a positive number or leave empty</string>
+    <string name="max_dose_cleared_notice">Maximum dose limit was cleared because the dose units changed. Review and set a new limit if needed.</string>
+    <string name="preset_incompatible">Incompatible with the scheme units</string>
+    <string name="preset_unknown">Compatibility with scheme units is unknown</string>
+    <string name="preset_default_incompatible_warning">The selected preset is not compatible with the scheme units. The calculator may be unable to perform the calculation.</string>
+    <string name="preset_save_confirm_title">Save incompatible presets?</string>
+    <string name="preset_save_confirm_body">Some presets are incompatible with the scheme units or their compatibility is unknown. The calculator may be unable to calculate with them. Save the configuration unchanged?</string>
+    <string name="preset_save_confirm_action">Save</string>
     <string name="hard_limit_not_allowed">Not allowed</string>
     <string name="hard_limit_dose_exceeded">%1$s: dose limit exceeded (%2$s &gt; %3$s %4$s)</string>
     <string name="hard_limit_rate_exceeded">%1$s: infusion rate limit exceeded (%2$s &gt; %3$s %4$s)</string>

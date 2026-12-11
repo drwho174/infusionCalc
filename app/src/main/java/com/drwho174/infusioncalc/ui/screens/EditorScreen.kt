@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +53,11 @@ import com.drwho174.infusioncalc.engine.TimeBase
 import com.drwho174.infusioncalc.ui.amountUnitLabel
 import com.drwho174.infusioncalc.ui.components.ConcentrationPresetDialog
 import com.drwho174.infusioncalc.ui.displayLabel
+import com.drwho174.infusioncalc.ui.schemeLabel
 import com.drwho174.infusioncalc.ui.viewmodel.EditorViewModel
+import com.drwho174.infusioncalc.ui.viewmodel.PresetCompatibility
+import com.drwho174.infusioncalc.ui.viewmodel.PresetSaveConfirmation
+import com.drwho174.infusioncalc.ui.viewmodel.SaveRequestResult
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +73,22 @@ fun EditorScreen(
     var timeMenu by remember { mutableStateOf(false) }
     var dialogOpen by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<ConcentrationPreset?>(null) }
+    var pendingSave by remember { mutableStateOf<PendingPresetSave?>(null) }
+    val defaultPreset =
+        state.presets.firstOrNull { it.id == state.selectedPresetId } ?: state.presets.firstOrNull()
+    val defaultCompatibility = defaultPreset?.let { state.presetCompatibility[it.id] }
+
+    fun requestSave(perform: (PresetSaveConfirmation?) -> SaveRequestResult) {
+        val snapshot = viewModel.saveConfirmationSnapshot()
+        if (snapshot == null) {
+            val result = perform(null)
+            if (result is SaveRequestResult.ConfirmationRequired) {
+                pendingSave = PendingPresetSave(result.confirmation, perform)
+            }
+        } else {
+            pendingSave = PendingPresetSave(snapshot, perform)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -211,6 +233,52 @@ fun EditorScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = state.maxDose,
+                onValueChange = viewModel::onMaxDoseChange,
+                label = { Text(stringResource(R.string.max_dose)) },
+                suffix = { Text(schemeLabel(state.unit, state.perKg, state.timeBase)) },
+                isError = state.maxDoseError,
+                supportingText =
+                    when {
+                        state.maxDoseError -> {
+                            { Text(stringResource(R.string.max_dose_error)) }
+                        }
+
+                        state.maxDoseClearedNotice -> {
+                            {
+                                Text(
+                                    text = stringResource(R.string.max_dose_cleared_notice),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+
+                        else -> null
+                    },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.maxRate,
+                onValueChange = viewModel::onMaxRateChange,
+                label = { Text(stringResource(R.string.max_rate)) },
+                suffix = { Text(stringResource(R.string.rate_unit)) },
+                isError = state.maxRateError,
+                supportingText =
+                    if (state.maxRateError) {
+                        { Text(stringResource(R.string.max_rate_error)) }
+                    } else {
+                        null
+                    },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.section_concentrations), style = MaterialTheme.typography.labelLarge)
             if (state.presets.isEmpty()) {
                 Text(
@@ -221,13 +289,35 @@ fun EditorScreen(
             }
             state.presets.forEach { preset ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = preset.displayLabel(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = preset.displayLabel(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        when (state.presetCompatibility[preset.id]) {
+                            PresetCompatibility.INCOMPATIBLE -> {
+                                Text(
+                                    text = stringResource(R.string.preset_incompatible),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            PresetCompatibility.UNKNOWN -> {
+                                Text(
+                                    text = stringResource(R.string.preset_unknown),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            PresetCompatibility.COMPATIBLE,
+                            null,
+                            -> Unit
+                        }
+                    }
                     if (preset.mode == ConcentrationMode.MASS_VOLUME) {
                         IconButton(
                             onClick = {
@@ -250,6 +340,14 @@ fun EditorScreen(
                         }
                     }
                 }
+            }
+            if (defaultCompatibility != null && defaultCompatibility != PresetCompatibility.COMPATIBLE) {
+                Text(
+                    text = stringResource(R.string.preset_default_incompatible_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
             TextButton(
                 onClick = {
@@ -300,7 +398,7 @@ fun EditorScreen(
 
             Spacer(Modifier.height(24.dp))
             Button(
-                onClick = { viewModel.save(onSaved) },
+                onClick = { requestSave { confirmation -> viewModel.save(confirmation, onSaved) } },
                 enabled = state.valid && !state.isSaving,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
@@ -309,7 +407,7 @@ fun EditorScreen(
             if (state.isEditing) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
-                    onClick = { viewModel.save(onCalculate) },
+                    onClick = { requestSave { confirmation -> viewModel.save(confirmation, onCalculate) } },
                     enabled = state.valid && !state.isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -334,4 +432,40 @@ fun EditorScreen(
             },
         )
     }
+
+    pendingSave?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pendingSave = null },
+            title = { Text(stringResource(R.string.preset_save_confirm_title)) },
+            text = { Text(stringResource(R.string.preset_save_confirm_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when (val result = pending.perform(pending.confirmation)) {
+                            is SaveRequestResult.ConfirmationRequired ->
+                                pendingSave = pending.copy(confirmation = result.confirmation)
+
+                            SaveRequestResult.Started,
+                            SaveRequestResult.Invalid,
+                            SaveRequestResult.AlreadySaving,
+                            -> pendingSave = null
+                        }
+                    },
+                    modifier = Modifier.testTag("preset_save_confirm_action"),
+                ) {
+                    Text(stringResource(R.string.preset_save_confirm_action))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingSave = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }
+
+private data class PendingPresetSave(
+    val confirmation: PresetSaveConfirmation,
+    val perform: (PresetSaveConfirmation?) -> SaveRequestResult,
+)

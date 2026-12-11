@@ -23,6 +23,32 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.UUID
 
+/** Совместимость сохранённого пресета с единицами текущей схемы. */
+enum class PresetCompatibility { COMPATIBLE, INCOMPATIBLE, UNKNOWN }
+
+/** Снимок состояния, для которого пользователь подтвердил сохранение пресетов. */
+data class PresetSaveConfirmation(
+    val amountUnit: AmountUnit,
+    val perKg: Boolean,
+    val perTime: TimeBase,
+    val selectedPresetId: String?,
+    val presets: List<ConcentrationPreset>,
+    val compatibility: Map<String, PresetCompatibility>,
+    val valid: Boolean,
+)
+
+sealed interface SaveRequestResult {
+    data object Started : SaveRequestResult
+
+    data object Invalid : SaveRequestResult
+
+    data object AlreadySaving : SaveRequestResult
+
+    data class ConfirmationRequired(
+        val confirmation: PresetSaveConfirmation,
+    ) : SaveRequestResult
+}
+
 data class EditorUiState(
     val isLoaded: Boolean = false,
     val isEditing: Boolean = false,
@@ -36,13 +62,19 @@ data class EditorUiState(
     val timeBase: TimeBase = TimeBase.PER_MINUTE,
     val doseMin: String = "",
     val doseMax: String = "",
+    val maxDose: String = "",
+    val maxRate: String = "",
     val doseMinError: Boolean = false,
     val doseMaxError: Boolean = false,
     val doseOrderError: Boolean = false,
+    val maxDoseError: Boolean = false,
+    val maxRateError: Boolean = false,
+    val maxDoseClearedNotice: Boolean = false,
     val saveError: Boolean = false,
     val notes: String = "",
     val presets: List<ConcentrationPreset> = emptyList(),
     val selectedPresetId: String? = null,
+    val presetCompatibility: Map<String, PresetCompatibility> = emptyMap(),
     val duplicateName: Boolean = false,
     val valid: Boolean = false,
 )
@@ -119,11 +151,31 @@ class EditorViewModel(
 
     fun onNameChange(value: String) = update { it.copy(name = value) }
 
-    fun onUnitChange(value: AmountUnit) = update { it.copy(unit = value) }
+    fun onUnitChange(value: AmountUnit) {
+        if (_state.value.unit == value) return
+        update { clearMaxDoseForDimension(it.copy(unit = value)) }
+    }
 
-    fun onPerKgChange(value: Boolean) = update { it.copy(perKg = value) }
+    fun onPerKgChange(value: Boolean) {
+        if (_state.value.perKg == value) return
+        update { clearMaxDoseForDimension(it.copy(perKg = value)) }
+    }
 
-    fun onTimeBaseChange(value: TimeBase) = update { it.copy(timeBase = value) }
+    fun onTimeBaseChange(value: TimeBase) {
+        if (_state.value.timeBase == value) return
+        update { clearMaxDoseForDimension(it.copy(timeBase = value)) }
+    }
+
+    private fun clearMaxDoseForDimension(state: EditorUiState): EditorUiState =
+        if (state.maxDose.isBlank()) {
+            state
+        } else {
+            state.copy(
+                maxDose = "",
+                maxDoseError = false,
+                maxDoseClearedNotice = true,
+            )
+        }
 
     fun onDoseMinChange(value: String) {
         normalizeDecimalInputOrNull(value)?.let { text -> update { it.copy(doseMin = text) } }
@@ -131,6 +183,44 @@ class EditorViewModel(
 
     fun onDoseMaxChange(value: String) {
         normalizeDecimalInputOrNull(value)?.let { text -> update { it.copy(doseMax = text) } }
+    }
+
+    @Suppress("ReturnCount")
+    fun onMaxDoseChange(value: String) {
+        val text = normalizeDecimalInputOrNull(value)
+        if (text == null || (text.isEmpty() && value.isNotBlank())) {
+            update { it.copy(maxDoseError = true, maxDoseClearedNotice = false) }
+            return
+        }
+        if (text.isEmpty()) {
+            update { it.copy(maxDose = "", maxDoseError = false, maxDoseClearedNotice = false) }
+            return
+        }
+        val decimal = text.toBigDecimalOrNull()
+        if (decimal == null || decimal.signum() <= 0) {
+            update { it.copy(maxDoseError = true, maxDoseClearedNotice = false) }
+            return
+        }
+        update { it.copy(maxDose = text, maxDoseError = false, maxDoseClearedNotice = false) }
+    }
+
+    @Suppress("ReturnCount")
+    fun onMaxRateChange(value: String) {
+        val text = normalizeDecimalInputOrNull(value)
+        if (text == null || (text.isEmpty() && value.isNotBlank())) {
+            update { it.copy(maxRateError = true) }
+            return
+        }
+        if (text.isEmpty()) {
+            update { it.copy(maxRate = "", maxRateError = false) }
+            return
+        }
+        val decimal = text.toBigDecimalOrNull()
+        if (decimal == null || decimal.signum() <= 0) {
+            update { it.copy(maxRateError = true) }
+            return
+        }
+        update { it.copy(maxRate = text, maxRateError = false) }
     }
 
     fun onNotesChange(value: String) = update { it.copy(notes = value) }
@@ -195,14 +285,44 @@ class EditorViewModel(
         }
     }
 
-    @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught", "SwallowedException")
-    fun save(onSaved: (String) -> Unit) {
+    fun saveConfirmationSnapshot(): PresetSaveConfirmation? = _state.value.presetConfirmationIfNeeded()
+
+    private fun EditorUiState.presetSaveConfirmation(): PresetSaveConfirmation =
+        PresetSaveConfirmation(
+            amountUnit = unit,
+            perKg = perKg,
+            perTime = timeBase,
+            selectedPresetId = selectedPresetId,
+            presets = presets,
+            compatibility = presets.associate { it.id to compatibilityOf(it, unit) },
+            valid = valid,
+        )
+
+    private fun EditorUiState.presetConfirmationIfNeeded(): PresetSaveConfirmation? =
+        presetSaveConfirmation().takeIf { snapshot ->
+            snapshot.compatibility.values.any { it != PresetCompatibility.COMPATIBLE }
+        }
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught", "SwallowedException", "ReturnCount")
+    fun save(
+        confirmation: PresetSaveConfirmation? = null,
+        onSaved: (String) -> Unit,
+    ): SaveRequestResult {
         val current = _state.value
         // Повторная проверка по актуальным значениям: state.valid недостаточно,
         // save() можно вызвать в обход задизейбленной кнопки.
         val range = validateDoseRange(current.doseMin, current.doseMax)
-        if (!current.valid || range.hasError) return
-        if (current.isSaving) return
+        if (!current.valid || range.hasError) return SaveRequestResult.Invalid
+        if (current.isSaving) return SaveRequestResult.AlreadySaving
+        val currentConfirmation = current.presetSaveConfirmation()
+        val requiredConfirmation = current.presetConfirmationIfNeeded()
+        if (requiredConfirmation != null) {
+            if (confirmation != requiredConfirmation) {
+                return SaveRequestResult.ConfirmationRequired(requiredConfirmation)
+            }
+        } else if (confirmation != null && confirmation != currentConfirmation) {
+            return SaveRequestResult.ConfirmationRequired(currentConfirmation)
+        }
         _state.value = _state.value.copy(isSaving = true, saveError = false)
 
         val base = existing
@@ -219,6 +339,19 @@ class EditorViewModel(
                 drug.schemes.firstOrNull { it.id == drug.defaultScheme?.id }
             }
         val schemeId = sourceScheme?.id ?: base?.defaultScheme?.id ?: UUID.randomUUID().toString()
+        val enteredMaxDose = current.maxDose.toBigDecimalOrNull()
+        val enteredMaxRate = current.maxRate.toBigDecimalOrNull()
+        val schemeChanged =
+            sourceScheme != null &&
+                (
+                    sourceScheme.amountUnit != current.unit ||
+                        sourceScheme.perKg != current.perKg ||
+                        sourceScheme.perTime != current.timeBase ||
+                        !sameValue(sourceScheme.doseMin, current.doseMin.toBigDecimalOrNull()) ||
+                        !sameValue(sourceScheme.doseMax, current.doseMax.toBigDecimalOrNull()) ||
+                        !sameValue(sourceScheme.maxDose, enteredMaxDose) ||
+                        !sameValue(sourceScheme.maxRate, enteredMaxRate)
+                )
         val editedScheme =
             DoseScheme(
                 id = schemeId,
@@ -230,9 +363,9 @@ class EditorViewModel(
                 doseMin = current.doseMin.toBigDecimalOrNull(),
                 doseMax = current.doseMax.toBigDecimalOrNull(),
                 titrationStep = sourceScheme?.titrationStep,
-                maxDose = sourceScheme?.maxDose,
-                maxRate = sourceScheme?.maxRate,
-                editedByUser = sourceScheme?.editedByUser ?: false,
+                maxDose = enteredMaxDose,
+                maxRate = enteredMaxRate,
+                editedByUser = sourceScheme?.editedByUser == true || schemeChanged,
                 schemeOrder = sourceScheme?.schemeOrder ?: base?.defaultScheme?.schemeOrder ?: 0,
                 roundingOverride = sourceScheme?.roundingOverride,
                 doseDecimals = sourceScheme?.doseDecimals,
@@ -329,6 +462,7 @@ class EditorViewModel(
                 _state.value = _state.value.copy(isSaving = false)
             }
         }
+        return SaveRequestResult.Started
     }
 
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
@@ -352,6 +486,9 @@ class EditorViewModel(
     private fun derive(state: EditorUiState): EditorUiState {
         val duplicate = isDuplicateName(state.name)
         val range = validateDoseRange(state.doseMin, state.doseMax)
+        val maxDoseInvalid = invalidPositiveOptional(state.maxDose)
+        val maxRateInvalid = invalidPositiveOptional(state.maxRate)
+        val compatibility = state.presets.associate { it.id to compatibilityOf(it, state.unit) }
         val valid =
             !state.editionConflict &&
                 !state.revisionConflict &&
@@ -360,14 +497,38 @@ class EditorViewModel(
                 !duplicate &&
                 state.presets.isNotEmpty() &&
                 state.presets.all { it.concentrationIn() != null } &&
-                !range.hasError
+                !range.hasError &&
+                !state.maxDoseError &&
+                !state.maxRateError &&
+                !maxDoseInvalid &&
+                !maxRateInvalid
         return state.copy(
             duplicateName = duplicate,
             doseMinError = range.minError,
             doseMaxError = range.maxError,
             doseOrderError = range.orderError,
+            maxDoseError = state.maxDoseError || maxDoseInvalid,
+            maxRateError = state.maxRateError || maxRateInvalid,
+            presetCompatibility = compatibility,
             valid = valid,
         )
+    }
+
+    private fun compatibilityOf(
+        preset: ConcentrationPreset,
+        targetUnit: AmountUnit,
+    ): PresetCompatibility =
+        when {
+            preset.amountUnit == null -> PresetCompatibility.UNKNOWN
+            preset.concentrationIn() == null -> PresetCompatibility.UNKNOWN
+            preset.concentrationIn(targetUnit) != null -> PresetCompatibility.COMPATIBLE
+            else -> PresetCompatibility.INCOMPATIBLE
+        }
+
+    private fun invalidPositiveOptional(text: String): Boolean {
+        if (text.isBlank()) return false
+        val value = text.toBigDecimalOrNull()
+        return value == null || value.signum() <= 0
     }
 
     /**
@@ -407,6 +568,11 @@ class EditorViewModel(
         }
     }
 
+    private fun sameValue(
+        left: BigDecimal?,
+        right: BigDecimal?,
+    ): Boolean = if (left == null || right == null) left == right else left.compareTo(right) == 0
+
     private fun prefilled(
         drug: Drug,
         editionConflict: Boolean = false,
@@ -424,6 +590,8 @@ class EditorViewModel(
                 timeBase = scheme?.perTime ?: TimeBase.PER_MINUTE,
                 doseMin = scheme?.doseMin?.toPlainString() ?: "",
                 doseMax = scheme?.doseMax?.toPlainString() ?: "",
+                maxDose = scheme?.maxDose?.toPlainString() ?: "",
+                maxRate = scheme?.maxRate?.toPlainString() ?: "",
                 notes = drug.notes.orEmpty(),
                 presets = drug.presets,
                 selectedPresetId = defaultPreset?.id,

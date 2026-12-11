@@ -595,7 +595,7 @@ class EditorViewModelTest {
             assertEquals(0, BigDecimal("0.5").compareTo(scheme.doseMin))
             assertEquals(0, BigDecimal("2").compareTo(scheme.doseMax))
             assertEquals(0, BigDecimal("0.005").compareTo(scheme.titrationStep))
-            assertEquals(0, BigDecimal("0.02").compareTo(scheme.maxDose))
+            assertNull(scheme.maxDose)
             assertEquals(0, BigDecimal("120").compareTo(scheme.maxRate))
             assertEquals(3, scheme.roundingOverride)
         }
@@ -972,6 +972,767 @@ class EditorViewModelTest {
             assertEquals(6, saved.getValue(0).rateDecimals)
             assertEquals(2, saved.getValue(2).doseDecimals)
             assertEquals(3, saved.getValue(2).rateDecimals)
+        }
+
+    @Test
+    fun `changing amount unit clears max dose and keeps max rate`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(builtIn())))
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onMaxRateChange("120")
+
+            viewModel.onUnitChange(AmountUnit.MG)
+
+            assertEquals("", viewModel.state.value.maxDose)
+            assertEquals("120", viewModel.state.value.maxRate)
+            assertTrue(viewModel.state.value.maxDoseClearedNotice)
+        }
+
+    @Test
+    fun `changing perKg clears max dose`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(builtIn())))
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onMaxRateChange("120")
+
+            viewModel.onPerKgChange(true)
+
+            assertEquals("", viewModel.state.value.maxDose)
+            assertEquals("120", viewModel.state.value.maxRate)
+            assertTrue(viewModel.state.value.maxDoseClearedNotice)
+        }
+
+    @Test
+    fun `changing time base clears max dose`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(builtIn())))
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onMaxRateChange("120")
+
+            viewModel.onTimeBaseChange(TimeBase.PER_HOUR)
+
+            assertEquals("", viewModel.state.value.maxDose)
+            assertEquals("120", viewModel.state.value.maxRate)
+            assertTrue(viewModel.state.value.maxDoseClearedNotice)
+        }
+
+    @Test
+    fun `selecting the same dimension does not clear max dose`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(builtIn())))
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+
+            viewModel.onUnitChange(AmountUnit.MCG)
+            viewModel.onPerKgChange(false)
+            viewModel.onTimeBaseChange(TimeBase.PER_MINUTE)
+
+            assertEquals("0.5", viewModel.state.value.maxDose)
+            assertFalse(viewModel.state.value.maxDoseClearedNotice)
+        }
+
+    @Test
+    fun `empty max dose is not marked as cleared`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(builtIn())))
+            advanceUntilIdle()
+
+            viewModel.onUnitChange(AmountUnit.MG)
+
+            assertEquals("", viewModel.state.value.maxDose)
+            assertFalse(viewModel.state.value.maxDoseClearedNotice)
+        }
+
+    @Test
+    fun `cleared max dose can be set again and saved`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onUnitChange(AmountUnit.MG)
+            assertTrue(viewModel.state.value.maxDoseClearedNotice)
+
+            viewModel.onMaxDoseChange("0.3")
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertEquals(0, BigDecimal("0.3").compareTo(saved.maxDose))
+            assertEquals(AmountUnit.MG, saved.amountUnit)
+        }
+
+    @Test
+    fun `repeated dimension changes do not restore max dose`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onUnitChange(AmountUnit.MG)
+            viewModel.onPerKgChange(true)
+            viewModel.onTimeBaseChange(TimeBase.PER_HOUR)
+
+            assertEquals("", viewModel.state.value.maxDose)
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertNull(repository.getDrug(savedId!!)!!.defaultScheme!!.maxDose)
+        }
+
+    @Test
+    fun `dimension change sets editedByUser after save`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onUnitChange(AmountUnit.MG)
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertTrue(repository.getDrug(savedId!!)!!.defaultScheme!!.editedByUser)
+        }
+
+    @Test
+    fun `cancel after dimension change does not modify stored scheme`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onUnitChange(AmountUnit.MG)
+
+            val stored = repository.getDrug("norepinephrine")!!.defaultScheme!!
+            assertEquals(AmountUnit.MCG, stored.amountUnit)
+            assertNull(stored.maxDose)
+        }
+
+    @Test
+    fun `max dose and rate are saved and cleared`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onMaxRateChange("120")
+            assertTrue(viewModel.state.value.valid)
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertEquals(0, BigDecimal("0.5").compareTo(saved.maxDose))
+            assertEquals(0, BigDecimal("120").compareTo(saved.maxRate))
+
+            val reopen = EditorViewModel(savedId, repository)
+            advanceUntilIdle()
+            reopen.onMaxDoseChange("")
+            reopen.onMaxRateChange("")
+            var updatedId: String? = null
+            reopen.save { updatedId = it }
+            advanceUntilIdle()
+
+            val updated = repository.getDrug(updatedId!!)!!.defaultScheme!!
+            assertNull(updated.maxDose)
+            assertNull(updated.maxRate)
+        }
+
+    @Test
+    fun `max dose is saved for perKg scheme`() =
+        runTest(dispatcher) {
+            val perKgDrug =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(perKg = true) },
+                )
+            val repository = FakeDrugRepository(listOf(perKgDrug))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onMaxDoseChange("0.02")
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertTrue(saved.perKg)
+            assertEquals(0, BigDecimal("0.02").compareTo(saved.maxDose))
+        }
+
+    @Test
+    fun `invalid max dose and rate do not change previous values`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onMaxDoseChange("0.5")
+            viewModel.onMaxRateChange("120")
+            viewModel.onMaxDoseChange("-1")
+            viewModel.onMaxRateChange("abc")
+
+            assertTrue(viewModel.state.value.maxDoseError)
+            assertTrue(viewModel.state.value.maxRateError)
+            assertFalse(viewModel.state.value.valid)
+            assertEquals("0.5", viewModel.state.value.maxDose)
+            assertEquals("120", viewModel.state.value.maxRate)
+        }
+
+    @Test
+    fun `editing max limits sets editedByUser only after real change`() =
+        runTest(dispatcher) {
+            val unchangedRepository = FakeDrugRepository(listOf(builtIn()))
+            val unchanged = EditorViewModel("norepinephrine", unchangedRepository)
+            advanceUntilIdle()
+            var unchangedId: String? = null
+            unchanged.save { unchangedId = it }
+            advanceUntilIdle()
+            val unchangedScheme = unchangedRepository.getDrug(unchangedId!!)!!.defaultScheme!!
+            assertFalse(unchangedScheme.editedByUser)
+
+            val changedRepository = FakeDrugRepository(listOf(builtIn()))
+            val changed = EditorViewModel("norepinephrine", changedRepository)
+            advanceUntilIdle()
+            changed.onMaxDoseChange("0.5")
+            var changedId: String? = null
+            changed.save { changedId = it }
+            advanceUntilIdle()
+            val changedScheme = changedRepository.getDrug(changedId!!)!!.defaultScheme!!
+            assertTrue(changedScheme.editedByUser)
+        }
+
+    @Test
+    fun `saving unchanged user edition preserves editedByUser`() =
+        runTest(dispatcher) {
+            val userEdition = builtIn().toUserEdition()
+            val copy =
+                userEdition.copy(
+                    schemes =
+                        userEdition.schemes.map {
+                            it.copy(editedByUser = true)
+                        },
+                )
+            val repository = FakeDrugRepository(listOf(builtIn(), copy))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val saved = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertTrue(saved.editedByUser)
+        }
+
+    @Test
+    fun `invalid legacy max limits block save`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeDrugRepository(
+                    listOf(
+                        builtIn().copy(
+                            schemes =
+                                builtIn().schemes.map {
+                                    it.copy(maxDose = BigDecimal("-1"))
+                                },
+                        ),
+                    ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.maxDoseError)
+            assertFalse(viewModel.state.value.valid)
+        }
+
+    @Test
+    fun `max limits update preserves other scheme fields`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(drugWithUnsupportedFields()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            viewModel.onMaxDoseChange("0.3")
+            viewModel.onMaxRateChange("90")
+            var savedId: String? = null
+            viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            val scheme = repository.getDrug(savedId!!)!!.defaultScheme!!
+            assertEquals(0, BigDecimal("0.3").compareTo(scheme.maxDose))
+            assertEquals(0, BigDecimal("90").compareTo(scheme.maxRate))
+            assertEquals(0, BigDecimal("0.005").compareTo(scheme.titrationStep))
+            assertEquals(3, scheme.roundingOverride)
+            assertEquals(0, scheme.doseDecimals)
+            assertEquals(6, scheme.rateDecimals)
+        }
+
+    @Suppress("LongMethod")
+    @Test
+    fun `incompatible and unknown presets require save confirmation`() =
+        runTest(dispatcher) {
+            val incompatible =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.UNIT) },
+                    presets =
+                        listOf(
+                            ConcentrationPreset(
+                                id = "p1",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.MASS_VOLUME,
+                                amount = BigDecimal("4"),
+                                amountUnit = AmountUnit.MG,
+                                volumeMl = BigDecimal("1000"),
+                                isDefault = true,
+                            ),
+                        ),
+                )
+            val incompatibleViewModel =
+                EditorViewModel("norepinephrine", FakeDrugRepository(listOf(incompatible)))
+            advanceUntilIdle()
+            val incompatibleResult = incompatibleViewModel.save {}
+            assertTrue(incompatibleResult is SaveRequestResult.ConfirmationRequired)
+
+            val unknown =
+                builtIn().copy(
+                    presets =
+                        listOf(
+                            ConcentrationPreset(
+                                id = "p1",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.MASS_VOLUME,
+                                amount = BigDecimal("4"),
+                                volumeMl = BigDecimal("1000"),
+                                isDefault = true,
+                            ),
+                        ),
+                )
+            val unknownViewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(unknown)))
+            advanceUntilIdle()
+            assertTrue(unknownViewModel.save {} is SaveRequestResult.ConfirmationRequired)
+        }
+
+    @Test
+    fun `matching confirmation starts save`() =
+        runTest(dispatcher) {
+            val drug =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.UNIT) },
+                    presets =
+                        listOf(
+                            ConcentrationPreset(
+                                id = "p1",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.MASS_VOLUME,
+                                amount = BigDecimal("4"),
+                                amountUnit = AmountUnit.MG,
+                                volumeMl = BigDecimal("1000"),
+                                isDefault = true,
+                            ),
+                        ),
+                )
+            val repository = FakeDrugRepository(listOf(drug))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            val required = viewModel.save {} as SaveRequestResult.ConfirmationRequired
+            var savedId: String? = null
+
+            val result = viewModel.save(confirmation = required.confirmation, onSaved = { savedId = it })
+            advanceUntilIdle()
+
+            assertTrue(result is SaveRequestResult.Started)
+            assertNotNull(savedId)
+        }
+
+    @Test
+    fun `stale confirmation after amount unit change is rejected`() =
+        runTest(dispatcher) {
+            val drug =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.UNIT) },
+                    presets =
+                        listOf(
+                            ConcentrationPreset(
+                                id = "p1",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.MASS_VOLUME,
+                                amount = BigDecimal("4"),
+                                amountUnit = AmountUnit.MG,
+                                volumeMl = BigDecimal("1000"),
+                                isDefault = true,
+                            ),
+                        ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+            val old =
+                (viewModel.save {} as SaveRequestResult.ConfirmationRequired).confirmation
+
+            viewModel.onUnitChange(AmountUnit.MCG)
+            var savedId: String? = null
+            val result = viewModel.save(confirmation = old, onSaved = { savedId = it })
+
+            assertTrue(result is SaveRequestResult.ConfirmationRequired)
+            assertNull(savedId)
+        }
+
+    @Test
+    fun `stale confirmation after preset content change is rejected`() =
+        runTest(dispatcher) {
+            val viewModel = incompatiblePresetViewModel()
+            advanceUntilIdle()
+            val old =
+                (viewModel.save {} as SaveRequestResult.ConfirmationRequired).confirmation
+
+            viewModel.updatePreset(
+                id = "p1",
+                amount = BigDecimal("8"),
+                amountUnit = AmountUnit.MG,
+                volumeMl = BigDecimal("1000"),
+            )
+            var savedId: String? = null
+            val result = viewModel.save(confirmation = old, onSaved = { savedId = it })
+
+            assertTrue(result is SaveRequestResult.ConfirmationRequired)
+            assertNull(savedId)
+        }
+
+    @Test
+    fun `stale confirmation after preset deletion is rejected`() =
+        runTest(dispatcher) {
+            val drug =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.UNIT) },
+                    presets =
+                        listOf(
+                            ConcentrationPreset(
+                                id = "p1",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.MASS_VOLUME,
+                                amount = BigDecimal("4"),
+                                amountUnit = AmountUnit.MG,
+                                volumeMl = BigDecimal("1000"),
+                                isDefault = true,
+                            ),
+                            ConcentrationPreset(
+                                id = "p2",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.READY,
+                                amount = BigDecimal("1"),
+                                amountUnit = AmountUnit.UNIT,
+                                isDefault = false,
+                            ),
+                        ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+            val old =
+                (viewModel.save {} as SaveRequestResult.ConfirmationRequired).confirmation
+
+            viewModel.deletePreset("p1")
+            var savedId: String? = null
+            val result = viewModel.save(confirmation = old, onSaved = { savedId = it })
+
+            assertTrue(result is SaveRequestResult.ConfirmationRequired)
+            assertNull(savedId)
+        }
+
+    @Test
+    fun `stale confirmation after adding incompatible preset is rejected`() =
+        runTest(dispatcher) {
+            val viewModel = incompatiblePresetViewModel()
+            advanceUntilIdle()
+            val old =
+                (viewModel.save {} as SaveRequestResult.ConfirmationRequired).confirmation
+
+            viewModel.addPreset(BigDecimal("8"), AmountUnit.MG, BigDecimal("1000"))
+            var savedId: String? = null
+            val result = viewModel.save(confirmation = old, onSaved = { savedId = it })
+
+            assertTrue(result is SaveRequestResult.ConfirmationRequired)
+            assertNull(savedId)
+        }
+
+    @Test
+    fun `stale confirmation after selected preset change is rejected`() =
+        runTest(dispatcher) {
+            val drug =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.UNIT) },
+                    presets =
+                        listOf(
+                            ConcentrationPreset(
+                                id = "p1",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.MASS_VOLUME,
+                                amount = BigDecimal("4"),
+                                amountUnit = AmountUnit.MG,
+                                volumeMl = BigDecimal("1000"),
+                                isDefault = true,
+                            ),
+                            ConcentrationPreset(
+                                id = "p2",
+                                drugId = "norepinephrine",
+                                mode = ConcentrationMode.READY,
+                                amount = BigDecimal("1"),
+                                amountUnit = AmountUnit.UNIT,
+                                isDefault = false,
+                            ),
+                        ),
+                )
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+            val old =
+                (viewModel.save {} as SaveRequestResult.ConfirmationRequired).confirmation
+
+            viewModel.onPresetSelected("p2")
+            var savedId: String? = null
+            val result = viewModel.save(confirmation = old, onSaved = { savedId = it })
+
+            assertTrue(result is SaveRequestResult.ConfirmationRequired)
+            assertNull(savedId)
+        }
+
+    @Test
+    fun `invalid form is not saved`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+            viewModel.onNameChange("")
+
+            var savedId: String? = null
+            val result = viewModel.save { savedId = it }
+            advanceUntilIdle()
+
+            assertEquals(SaveRequestResult.Invalid, result)
+            assertNull(savedId)
+        }
+
+    @Test
+    fun `already saving does not start a second save`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(builtIn()))
+            val viewModel = EditorViewModel("norepinephrine", repository)
+            advanceUntilIdle()
+
+            val first = viewModel.save {}
+            val second = viewModel.save {}
+            advanceUntilIdle()
+
+            assertTrue(first is SaveRequestResult.Started)
+            assertEquals(SaveRequestResult.AlreadySaving, second)
+        }
+
+    private fun incompatiblePresetViewModel(): EditorViewModel {
+        val drug =
+            builtIn().copy(
+                schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.UNIT) },
+                presets =
+                    listOf(
+                        ConcentrationPreset(
+                            id = "p1",
+                            drugId = "norepinephrine",
+                            mode = ConcentrationMode.MASS_VOLUME,
+                            amount = BigDecimal("4"),
+                            amountUnit = AmountUnit.MG,
+                            volumeMl = BigDecimal("1000"),
+                            isDefault = true,
+                        ),
+                    ),
+            )
+        return EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+    }
+
+    @Suppress("LongMethod")
+    @Test
+    fun `preset compatibility follows the current amount unit`() =
+        runTest(dispatcher) {
+            val massPreset =
+                ConcentrationPreset(
+                    id = "mass",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.MASS_VOLUME,
+                    amount = BigDecimal("4"),
+                    amountUnit = AmountUnit.MG,
+                    volumeMl = BigDecimal("1000"),
+                    isDefault = true,
+                )
+            val readyPreset =
+                ConcentrationPreset(
+                    id = "ready",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.READY,
+                    amount = BigDecimal("4"),
+                    amountUnit = AmountUnit.MG,
+                )
+            val ampoulePreset =
+                ConcentrationPreset(
+                    id = "ampoule",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.AMPOULE,
+                    ampouleConcentration = BigDecimal("4"),
+                    ampouleVolumeMl = BigDecimal("10"),
+                    volumeMl = BigDecimal("1000"),
+                    amountUnit = AmountUnit.MG,
+                )
+            val unknownPreset =
+                ConcentrationPreset(
+                    id = "unknown",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.MASS_VOLUME,
+                    amount = BigDecimal("4"),
+                    volumeMl = BigDecimal("1000"),
+                )
+            val drug =
+                builtIn().copy(
+                    schemes = builtIn().schemes.map { it.copy(amountUnit = AmountUnit.MCG) },
+                    presets = listOf(massPreset, readyPreset, ampoulePreset, unknownPreset),
+                )
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+
+            assertEquals(
+                PresetCompatibility.COMPATIBLE,
+                viewModel.state.value.presetCompatibility["mass"],
+            )
+            assertEquals(
+                PresetCompatibility.COMPATIBLE,
+                viewModel.state.value.presetCompatibility["ready"],
+            )
+            assertEquals(
+                PresetCompatibility.COMPATIBLE,
+                viewModel.state.value.presetCompatibility["ampoule"],
+            )
+            assertEquals(
+                PresetCompatibility.UNKNOWN,
+                viewModel.state.value.presetCompatibility["unknown"],
+            )
+
+            viewModel.onUnitChange(AmountUnit.UNIT)
+            assertEquals(
+                PresetCompatibility.INCOMPATIBLE,
+                viewModel.state.value.presetCompatibility["mass"],
+            )
+            assertEquals(
+                PresetCompatibility.INCOMPATIBLE,
+                viewModel.state.value.presetCompatibility["ready"],
+            )
+            assertEquals(
+                PresetCompatibility.INCOMPATIBLE,
+                viewModel.state.value.presetCompatibility["ampoule"],
+            )
+            assertEquals(
+                PresetCompatibility.UNKNOWN,
+                viewModel.state.value.presetCompatibility["unknown"],
+            )
+
+            viewModel.onUnitChange(AmountUnit.MCG)
+            assertEquals(
+                PresetCompatibility.COMPATIBLE,
+                viewModel.state.value.presetCompatibility["mass"],
+            )
+        }
+
+    @Test
+    fun `preset compatibility classifies missing preset data as unknown`() =
+        runTest(dispatcher) {
+            val missingData =
+                ConcentrationPreset(
+                    id = "missing",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.MASS_VOLUME,
+                    amountUnit = AmountUnit.MG,
+                )
+            val drug = builtIn().copy(presets = listOf(missingData))
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+
+            assertEquals(
+                PresetCompatibility.UNKNOWN,
+                viewModel.state.value.presetCompatibility["missing"],
+            )
+        }
+
+    @Test
+    fun `editing and deleting presets refreshes compatibility`() =
+        runTest(dispatcher) {
+            val massPreset =
+                ConcentrationPreset(
+                    id = "mass",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.MASS_VOLUME,
+                    amount = BigDecimal("4"),
+                    amountUnit = AmountUnit.MG,
+                    volumeMl = BigDecimal("1000"),
+                    isDefault = true,
+                )
+            val other =
+                ConcentrationPreset(
+                    id = "other",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.READY,
+                    amount = BigDecimal("1"),
+                    amountUnit = AmountUnit.MG,
+                )
+            val drug = builtIn().copy(presets = listOf(massPreset, other))
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+            viewModel.onUnitChange(AmountUnit.UNIT)
+            assertEquals(
+                PresetCompatibility.INCOMPATIBLE,
+                viewModel.state.value.presetCompatibility["mass"],
+            )
+
+            viewModel.updatePreset(
+                id = "mass",
+                amount = BigDecimal("4"),
+                amountUnit = AmountUnit.UNIT,
+                volumeMl = BigDecimal("1000"),
+            )
+            assertEquals(
+                PresetCompatibility.COMPATIBLE,
+                viewModel.state.value.presetCompatibility["mass"],
+            )
+
+            viewModel.deletePreset("other")
+            assertNull(viewModel.state.value.presetCompatibility["other"])
+        }
+
+    @Test
+    fun `unit to mass preset compatibility is symmetric`() =
+        runTest(dispatcher) {
+            val unitPreset =
+                ConcentrationPreset(
+                    id = "unit",
+                    drugId = "norepinephrine",
+                    mode = ConcentrationMode.READY,
+                    amount = BigDecimal("4"),
+                    amountUnit = AmountUnit.UNIT,
+                    isDefault = true,
+                )
+            val drug = builtIn().copy(presets = listOf(unitPreset))
+            val viewModel = EditorViewModel("norepinephrine", FakeDrugRepository(listOf(drug)))
+            advanceUntilIdle()
+
+            viewModel.onUnitChange(AmountUnit.UNIT)
+            assertEquals(
+                PresetCompatibility.COMPATIBLE,
+                viewModel.state.value.presetCompatibility["unit"],
+            )
+            viewModel.onUnitChange(AmountUnit.MG)
+            assertEquals(
+                PresetCompatibility.INCOMPATIBLE,
+                viewModel.state.value.presetCompatibility["unit"],
+            )
         }
 
     private fun drugWithUnsupportedFields() =

@@ -150,6 +150,17 @@
     <string name="per_hour">в час</string>
     <string name="dose_range_positive_error">Значение должно быть больше нуля</string>
     <string name="dose_range_order_error">Начало диапазона не может быть больше конца</string>
+    <string name="max_dose">Максимальная доза</string>
+    <string name="max_rate">Максимальная скорость</string>
+    <string name="max_dose_error">Введите положительное число или оставьте поле пустым</string>
+    <string name="max_rate_error">Введите положительное число или оставьте поле пустым</string>
+    <string name="max_dose_cleared_notice">Максимальная доза сброшена из-за изменения единиц дозирования. Проверьте и задайте новое ограничение при необходимости.</string>
+    <string name="preset_incompatible">Несовместим с единицами схемы</string>
+    <string name="preset_unknown">Совместимость с единицами схемы не определена</string>
+    <string name="preset_default_incompatible_warning">Выбранный пресет несовместим с единицами схемы. Калькулятор может не выполнить расчёт.</string>
+    <string name="preset_save_confirm_title">Сохранить несовместимые пресеты?</string>
+    <string name="preset_save_confirm_body">Некоторые пресеты несовместимы с единицами схемы или их совместимость неизвестна. Калькулятор может не выполнить расчёт с ними. Сохранить конфигурацию без изменений?</string>
+    <string name="preset_save_confirm_action">Сохранить</string>
     <string name="hard_limit_not_allowed">Недопустимо</string>
     <string name="hard_limit_dose_exceeded">%1$s: превышен предел дозы (%2$s &gt; %3$s %4$s)</string>
     <string name="hard_limit_rate_exceeded">%1$s: превышен предел скорости (%2$s &gt; %3$s %4$s)</string>
