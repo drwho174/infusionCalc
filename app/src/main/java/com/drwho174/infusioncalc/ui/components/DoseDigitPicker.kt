@@ -1,28 +1,69 @@
 package com.drwho174.infusioncalc.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.drwho174.infusioncalc.R
 import com.drwho174.infusioncalc.ui.DOSE_DISPLAY_DECIMALS
-import com.drwho174.infusioncalc.ui.viewmodel.DoseDigitDirection
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.DecimalFormatSymbols
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val WHOLE_WHEEL_RADIUS = 99L
+private const val WHOLE_FULL_RANGE_LIMIT = 10_000L
+private const val WHEEL_VISIBLE_ITEMS = 5
+private const val DOSE_FRACTION_PLACES = 3
+private const val WHOLE_WHEEL_WEIGHT = 1.7f
+private const val SELECTED_WHEEL_ALPHA = 0.55f
+private const val NEIGHBOR_BASE_ALPHA = 0.58f
+private const val NEIGHBOR_MAX_ALPHA_STEP = 0.08f
+private const val NEIGHBOR_MIN_ALPHA = 0.28f
+private const val WHEEL_EDGE_ITEM_COUNT = 2
+private const val WHEEL_FADE_START = 0.18f
+private const val WHEEL_FADE_END = 0.82f
+
+private val rowHeight = 38.dp
+private val wheelHeight = rowHeight * WHEEL_VISIBLE_ITEMS
 
 private data class DoseDigits(
     val whole: String,
@@ -30,112 +71,343 @@ private data class DoseDigits(
 )
 
 /**
- * Разрядный редактор дозы: целая часть, десятые, сотые и тысячные.
+ * Редактор дозы в виде четырёх вертикальных колёс.
  *
- * Компонент только отображает округлённое значение и передаёт номер разряда
- * во ViewModel; арифметика и переносы выполняются в [changeDoseAtPlace].
+ * Значение всегда отображается с [DOSE_DISPLAY_DECIMALS] знаками после
+ * разделителя. Компонент не выполняет арифметику дозы: выбранное целое число
+ * или цифра разряда передаются во ViewModel.
  */
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongMethod")
 @Composable
 fun DoseDigitPicker(
     value: BigDecimal?,
-    onChange: (place: Int, direction: DoseDigitDirection) -> Unit,
+    onSelect: (place: Int, value: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val safeValue = value?.takeIf { it.signum() >= 0 }
     val digits = doseDigits(safeValue)
+    val decimalSeparator = remember { DecimalFormatSymbols.getInstance().decimalSeparator.toString() }
     Column(modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.dose),
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(bottom = 4.dp),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            DigitColumn(
-                place = 0,
-                digit = digits.whole,
-                labelRes = R.string.dose_whole,
-                enabled = safeValue != null,
-                canDecrease = canDecrease(safeValue, place = 0),
-                onChange = onChange,
-                modifier = Modifier.weight(1f),
-            )
-            digits.fractions.forEachIndexed { index, digit ->
-                val place = index + 1
-                DigitColumn(
-                    place = place,
-                    digit = digit,
-                    labelRes = fractionLabel(place),
-                    enabled = safeValue != null,
-                    canDecrease = canDecrease(safeValue, place),
-                    onChange = onChange,
-                    modifier = Modifier.weight(1f),
+        if (safeValue == null) {
+            UnavailableDoseWheels(decimalSeparator)
+        } else {
+            val wholeValue = digits.whole.toLongOrNull()
+            val wholeWindow = wholeValue?.let { remember(it) { wholeWindow(it) } }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (wholeValue == null || wholeWindow == null) {
+                    StaticWholeWheel(
+                        whole = digits.whole,
+                        label = stringResource(R.string.dose_whole),
+                        modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
+                    )
+                } else {
+                    Wheel(
+                        values = wholeWindow,
+                        selected = wholeValue,
+                        onSelect = { onSelect(0, it) },
+                        label = stringResource(R.string.dose_whole),
+                        place = 0,
+                        modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
+                    )
+                }
+
+                Text(
+                    text = decimalSeparator,
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 1.dp)
+                            .testTag("dose_decimal_separator"),
                 )
+                digits.fractions.forEachIndexed { index, digit ->
+                    val place = index + 1
+                    Wheel(
+                        values = 0L..9L,
+                        selected = digit.toLong(),
+                        onSelect = { onSelect(place, it) },
+                        label =
+                            stringResource(
+                                when (place) {
+                                    1 -> R.string.dose_tenths
+                                    2 -> R.string.dose_hundredths
+                                    else -> R.string.dose_thousandths
+                                },
+                            ),
+                        place = place,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-@Suppress("LongParameterList")
-private fun DigitColumn(
-    place: Int,
-    digit: String,
-    labelRes: Int,
-    enabled: Boolean,
-    canDecrease: Boolean,
-    onChange: (Int, DoseDigitDirection) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val label = stringResource(labelRes)
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun UnavailableDoseWheels(decimalSeparator: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall)
-        IconButton(
-            onClick = { onChange(place, DoseDigitDirection.INCREASE) },
-            enabled = enabled,
-            modifier = Modifier.testTag("dose_digit_${place}_increase"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowUp,
-                contentDescription = stringResource(R.string.dose_increase_digit, label),
-            )
-        }
+        UnavailableWheel("dose_digit_0_value", Modifier.weight(WHOLE_WHEEL_WEIGHT))
         Text(
-            text = digit,
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.testTag("dose_digit_${place}_value"),
+            text = decimalSeparator,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier =
+                Modifier
+                    .padding(horizontal = 1.dp)
+                    .testTag("dose_decimal_separator"),
         )
-        IconButton(
-            onClick = { onChange(place, DoseDigitDirection.DECREASE) },
-            enabled = canDecrease,
-            modifier = Modifier.testTag("dose_digit_${place}_decrease"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.dose_decrease_digit, label),
+        for (place in 1..DOSE_FRACTION_PLACES) {
+            UnavailableWheel(
+                tag = "dose_digit_${place}_value",
+                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
-private fun fractionLabel(place: Int): Int =
-    when (place) {
-        1 -> R.string.dose_tenths
-        2 -> R.string.dose_hundredths
-        else -> R.string.dose_thousandths
+@Composable
+private fun UnavailableWheel(
+    tag: String,
+    modifier: Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .height(wheelHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "—",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(tag),
+        )
+    }
+}
+
+@Composable
+private fun StaticWholeWheel(
+    whole: String,
+    label: String,
+    modifier: Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .height(wheelHeight)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = whole
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = whole,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("dose_digit_0_value"),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Composable
+private fun Wheel(
+    values: LongRange,
+    selected: Long,
+    onSelect: (Long) -> Unit,
+    label: String,
+    place: Int,
+    modifier: Modifier = Modifier,
+) {
+    val count = values.count()
+    if (count <= 0) return
+    val start = values.first
+    val selectedIndex = (selected - start).coerceIn(0L, (count - 1).toLong()).toInt()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
+    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val density = LocalDensity.current
+    val centeredOffset =
+        with(density) {
+            ((wheelHeight.toPx() - rowHeight.toPx()) / 2 - rowHeight.toPx() * WHEEL_EDGE_ITEM_COUNT)
+                .roundToInt()
+        }
+    var programmaticSync by remember { mutableStateOf(false) }
+    var lastNotified by remember { mutableStateOf(selected) }
+
+    LaunchedEffect(selected, start, values.last) {
+        // Внешнее значение всегда авторитетно. Программная прокрутка не
+        // должна попадать в onSelect; после неё ждём остановки списка.
+        programmaticSync = true
+        lastNotified = selected
+        if (
+            listState.firstVisibleItemIndex != selectedIndex ||
+            listState.firstVisibleItemScrollOffset != centeredOffset
+        ) {
+            listState.scrollToItem(selectedIndex, centeredOffset)
+        }
+        programmaticSync = false
     }
 
-private fun canDecrease(
-    value: BigDecimal?,
-    place: Int,
-): Boolean {
-    if (value == null) return false
-    return value >= BigDecimal.ONE.movePointLeft(place)
+    LaunchedEffect(listState, start, values.last) {
+        snapshotFlow {
+            if (listState.isScrollInProgress) {
+                null
+            } else {
+                listState.layoutInfo.centerItemIndex()
+            }
+        }.collect { centerIndex ->
+            if (!programmaticSync && centerIndex != null) {
+                val value = start + centerIndex
+                if (value != lastNotified) {
+                    lastNotified = value
+                    onSelect(value)
+                }
+            }
+        }
+    }
+
+    fun selectValue(value: Long) {
+        if (value == lastNotified) return
+        lastNotified = value
+        onSelect(value)
+    }
+
+    Box(
+        modifier =
+            modifier
+                .height(wheelHeight)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = selected.toString()
+                },
+    ) {
+        LazyColumn(
+            state = listState,
+            flingBehavior = flingBehavior,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(vertical = rowHeight * WHEEL_EDGE_ITEM_COUNT),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(wheelHeight)
+                    .testTag("dose_wheel_$place")
+                    .fadingWheelEdges(),
+        ) {
+            items(count = count) { index ->
+                val itemValue = start + index
+                val isSelected = itemValue == selected
+                val selectedBackground =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = SELECTED_WHEEL_ALPHA)
+                    } else {
+                        Color.Transparent
+                    }
+                val itemModifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .clickable { selectValue(itemValue) }
+                        .background(selectedBackground, RoundedCornerShape(8.dp))
+                        .testTag(
+                            if (isSelected) {
+                                "dose_wheel_${place}_selected"
+                            } else {
+                                "dose_wheel_${place}_item_$itemValue"
+                            },
+                        )
+                Box(
+                    modifier = itemModifier,
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = itemValue.toString(),
+                        style =
+                            if (isSelected) {
+                                MaterialTheme.typography.headlineSmall
+                            } else {
+                                MaterialTheme.typography.titleMedium
+                            },
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha =
+                                        (NEIGHBOR_BASE_ALPHA - abs(index - selectedIndex) * NEIGHBOR_MAX_ALPHA_STEP)
+                                            .coerceAtLeast(NEIGHBOR_MIN_ALPHA),
+                                )
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier =
+                            Modifier.testTag(
+                                if (isSelected) {
+                                    "dose_digit_${place}_value"
+                                } else {
+                                    "dose_wheel_${place}_item_$itemValue"
+                                },
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListLayoutInfo.centerItemIndex(): Int? {
+    if (visibleItemsInfo.isEmpty()) return null
+    val viewportCenter = (viewportStartOffset + viewportEndOffset) / 2
+    return visibleItemsInfo
+        .minByOrNull { item ->
+            val itemCenter = item.offset + item.size / 2
+            abs(itemCenter - viewportCenter)
+        }?.index
+}
+
+private fun Modifier.fadingWheelEdges(): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val brush =
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    WHEEL_FADE_START to Color.Black,
+                    WHEEL_FADE_END to Color.Black,
+                    1f to Color.Transparent,
+                )
+            drawRect(brush = brush, blendMode = BlendMode.DstIn)
+        }
+
+private fun wholeWindow(selected: Long): LongRange {
+    val start =
+        if (selected <= WHOLE_FULL_RANGE_LIMIT) {
+            0L
+        } else {
+            (selected - WHOLE_WHEEL_RADIUS).coerceAtLeast(0L)
+        }
+    val end =
+        if (selected > Long.MAX_VALUE - WHOLE_WHEEL_RADIUS) {
+            Long.MAX_VALUE
+        } else {
+            selected + WHOLE_WHEEL_RADIUS
+        }
+    return start..end
 }
 
 private fun doseDigits(value: BigDecimal?): DoseDigits {

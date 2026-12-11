@@ -317,7 +317,7 @@ private fun CalculatorContent(
             Spacer(Modifier.height(16.dp))
             DoseDigitPicker(
                 value = state.doseValue,
-                onChange = viewModel::changeDoseAtPlace,
+                onSelect = viewModel::selectDoseAtPlace,
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(

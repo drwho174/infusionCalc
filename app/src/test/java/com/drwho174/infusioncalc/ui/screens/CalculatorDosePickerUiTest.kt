@@ -1,12 +1,11 @@
 package com.drwho174.infusioncalc.ui.screens
 
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import com.drwho174.infusioncalc.domain.WeightStore
 import com.drwho174.infusioncalc.domain.model.ConcentrationMode
@@ -38,7 +37,7 @@ class CalculatorDosePickerUiTest {
     fun `rate picker changes dose and keeps RATE source`() {
         val viewModel = show(rate = "15")
 
-        clickPicker(place = 1, increase = true)
+        selectWheel(place = 1, index = 1)
 
         assertEquals(InputSource.RATE, viewModel.state.value.source)
         assertEquals(0, BigDecimal("1.1").compareTo(viewModel.state.value.doseValue))
@@ -82,47 +81,38 @@ class CalculatorDosePickerUiTest {
     }
 
     @Test
-    fun `carry updates all displayed digits`() {
-        val viewModel = show(dose = "12.999")
+    fun `whole wheel selection preserves fractional digits`() {
+        val viewModel = show(dose = "12.345")
 
-        clickPicker(place = 3, increase = true)
+        selectWheel(place = 0, index = 13)
 
-        assertEquals(0, BigDecimal("13.000").compareTo(viewModel.state.value.doseValue))
+        assertEquals(0, BigDecimal("13.345").compareTo(viewModel.state.value.doseValue))
         composeRule.onNodeWithTag("dose_digit_0_value", useUnmergedTree = true).assertTextEquals("13")
-        composeRule.onNodeWithTag("dose_digit_1_value", useUnmergedTree = true).assertTextEquals("0")
-        composeRule.onNodeWithTag("dose_digit_2_value", useUnmergedTree = true).assertTextEquals("0")
-        composeRule.onNodeWithTag("dose_digit_3_value", useUnmergedTree = true).assertTextEquals("0")
+        composeRule.onNodeWithTag("dose_digit_1_value", useUnmergedTree = true).assertTextEquals("3")
+        composeRule.onNodeWithTag("dose_digit_2_value", useUnmergedTree = true).assertTextEquals("4")
+        composeRule.onNodeWithTag("dose_digit_3_value", useUnmergedTree = true).assertTextEquals("5")
     }
 
     @Test
-    fun `zero dose decrement is disabled and stays zero`() {
-        val viewModel = show(dose = "0")
-
-        (0..3).forEach { place ->
-            composeRule.onNodeWithTag("dose_digit_${place}_decrease").assertIsNotEnabled()
-        }
-        assertEquals(0, BigDecimal.ZERO.compareTo(viewModel.state.value.doseValue))
-    }
-
-    @Test
-    fun `picker is disabled when raw dose is unavailable`() {
+    fun `picker is unavailable when raw dose is absent`() {
         show(rate = "15", includePreset = false)
 
         (0..3).forEach { place ->
-            composeRule.onNodeWithTag("dose_digit_${place}_increase").assertIsNotEnabled()
-            composeRule.onNodeWithTag("dose_digit_${place}_decrease").assertIsNotEnabled()
+            composeRule
+                .onNodeWithTag("dose_digit_${place}_value", useUnmergedTree = true)
+                .assertTextEquals("—")
         }
+        composeRule.onNodeWithTag("dose_wheel_0").assertDoesNotExist()
     }
 
-    private fun clickPicker(
+    private fun selectWheel(
         place: Int,
-        increase: Boolean,
+        index: Int,
     ) {
-        val suffix = if (increase) "increase" else "decrease"
         composeRule
-            .onNodeWithTag("dose_digit_${place}_$suffix")
+            .onNodeWithTag("dose_wheel_$place")
             .performScrollTo()
-            .performClick()
+            .performScrollToIndex(index)
         composeRule.waitForIdle()
     }
 

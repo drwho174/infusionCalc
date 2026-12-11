@@ -17,6 +17,7 @@ import com.drwho174.infusioncalc.engine.CalcResult
 import com.drwho174.infusioncalc.engine.HardLimitCheck
 import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.engine.InfusionEngine
+import com.drwho174.infusioncalc.ui.DOSE_DISPLAY_DECIMALS
 import com.drwho174.infusioncalc.ui.normalizeDecimalInputOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 
 enum class InputSource { DOSE, RATE }
@@ -38,6 +40,7 @@ private const val MAX_DOSE_INPUT_DECIMALS = 3
 private const val MAX_RATE_INPUT_DECIMALS = 4
 private const val MIN_DOSE_PLACE = 0
 private const val MAX_DOSE_PLACE = 3
+private const val MAX_DOSE_FRACTION_DIGIT = 9L
 
 data class CalculatorUiState(
     val isLoaded: Boolean = false,
@@ -218,6 +221,91 @@ class CalculatorViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Устанавливает выбранный разряд дозы из колеса.
+     *
+     * В отличие от [changeDoseAtPlace] это абсолютное значение разряда, а не
+     * инкремент: остальные разряды сохраняются. В RATE-режиме доза
+     * восстанавливается из raw-скорости, меняется и пересчитывается обратно.
+     */
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    fun selectDoseAtPlace(
+        place: Int,
+        selected: Long,
+    ) {
+        if (place !in MIN_DOSE_PLACE..MAX_DOSE_PLACE) return
+        if (place > 0 && selected !in 0L..MAX_DOSE_FRACTION_DIGIT) return
+        if (selected < 0) return
+        val formState = form.value
+        val current = state.value
+        when (formState.source) {
+            InputSource.DOSE -> {
+                val dose = formState.doseText.toBigDecimalOrNull() ?: return
+                val nextDose = replaceDosePlace(dose, place, selected)
+                form.update {
+                    it.copy(
+                        source = InputSource.DOSE,
+                        doseText = nextDose.toPlainString(),
+                    )
+                }
+            }
+
+            InputSource.RATE -> {
+                val rate = formState.rateText.toBigDecimalOrNull() ?: return
+                val drug = current.drug ?: return
+                val scheme = drug.defaultScheme ?: return
+                val preset =
+                    if (formState.presetId == null) {
+                        drug.defaultPreset
+                    } else {
+                        drug.presets.firstOrNull { it.id == formState.presetId }
+                    } ?: return
+                val concentration = preset.concentrationIn(scheme.amountUnit) ?: return
+                val weight = weightStore.weight.value
+                val engineScheme = scheme.toEngine()
+                val dose =
+                    (InfusionEngine.dose(rate, engineScheme, weight, concentration) as? CalcResult.Success)
+                        ?.value ?: return
+                val nextDose = replaceDosePlace(dose, place, selected)
+                val nextRate =
+                    (InfusionEngine.rate(nextDose, engineScheme, weight, concentration) as? CalcResult.Success)
+                        ?.value ?: return
+                form.update {
+                    it.copy(
+                        source = InputSource.RATE,
+                        rateText = nextRate.stripTrailingZeros().toPlainString(),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun replaceDosePlace(
+        dose: BigDecimal,
+        place: Int,
+        selected: Long,
+    ): BigDecimal {
+        if (place == 0) {
+            // Ориентируемся на целую часть уже округлённого отображения:
+            // при переносе (12.9996 -> 13.000) выбор 13 не должен менять
+            // внутреннее значение, а выбор 14 — добавить ровно единицу.
+            val displayedWhole =
+                dose
+                    .setScale(DOSE_DISPLAY_DECIMALS, RoundingMode.HALF_UP)
+                    .setScale(0, RoundingMode.FLOOR)
+            val delta = BigDecimal(selected.toString()).subtract(displayedWhole)
+            return dose.add(delta)
+        }
+
+        val displayed = dose.setScale(DOSE_DISPLAY_DECIMALS, RoundingMode.HALF_UP)
+        val hiddenRemainder = dose.subtract(displayed)
+        val parts = displayed.toPlainString().split('.', limit = 2)
+        val fraction = parts.getOrNull(1).orEmpty().padEnd(DOSE_DISPLAY_DECIMALS, '0')
+        val digits = fraction.take(DOSE_DISPLAY_DECIMALS).toCharArray()
+        digits[place - 1] = ('0'.code + selected.toInt()).toChar()
+        return BigDecimal("${parts.first()}.${digits.concatToString()}").add(hiddenRemainder)
     }
 
     fun onPresetSelected(preset: ConcentrationPreset) {

@@ -27,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import java.math.BigDecimal
 
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalculatorDosePlaceTest {
     private val dispatcher = StandardTestDispatcher()
@@ -528,6 +529,219 @@ class CalculatorDosePlaceTest {
         }
 
     @Suppress("LongParameterList")
+    @Test
+    fun `wheel whole selection preserves fractional digits`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("12.345")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(0, 13L)
+            advanceUntilIdle()
+
+            assertDecimal("13.345", viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `wheel fractional selection preserves other digits`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("12.345")
+            advanceUntilIdle()
+
+            viewModel.selectDoseAtPlace(1, 9L)
+            advanceUntilIdle()
+            assertDecimal("12.945", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(2, 0L)
+            advanceUntilIdle()
+            assertDecimal("12.905", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(3, 1L)
+            advanceUntilIdle()
+            assertDecimal("12.901", viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `wheel selection supports zero digits and values beyond twenty`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("2.000")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(1, 5L)
+            advanceUntilIdle()
+            assertDecimal("2.500", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(2, 0L)
+            viewModel.selectDoseAtPlace(3, 0L)
+            advanceUntilIdle()
+            assertDecimal("2.500", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(0, 1000L)
+            advanceUntilIdle()
+            assertDecimal("1000.500", viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `wheel selection in RATE mode preserves RATE source`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("15")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(1, 2L)
+            advanceUntilIdle()
+
+            assertEquals(InputSource.RATE, viewModel.state.value.source)
+            assertDecimal("1.2", viewModel.state.value.doseValue)
+            assertDecimal("18", viewModel.state.value.rateValue)
+            job.cancel()
+        }
+
+    @Suppress("LongParameterList")
+    @Test
+    fun `whole wheel respects carry in displayed value`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(presetAmounts = listOf("7.79976"))
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("100")
+            advanceUntilIdle()
+            assertNear("12.9996", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(0, 13L)
+            advanceUntilIdle()
+            assertNear("12.9996", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(0, 14L)
+            advanceUntilIdle()
+            assertNear("13.9996", viewModel.state.value.doseValue)
+            assertEquals(InputSource.RATE, viewModel.state.value.source)
+            val rate = viewModel.state.value.rateValue!!
+            assertTrue(rate > BigDecimal("100"))
+            job.cancel()
+        }
+
+    @Test
+    fun `whole wheel respects carry near zero`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(presetAmounts = listOf("0.59976"))
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("100")
+            advanceUntilIdle()
+            assertNear("0.9996", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(0, 1L)
+            advanceUntilIdle()
+            assertNear("0.9996", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(0, 2L)
+            advanceUntilIdle()
+            assertNear("1.9996", viewModel.state.value.doseValue)
+            assertEquals(InputSource.RATE, viewModel.state.value.source)
+            job.cancel()
+        }
+
+    @Test
+    fun `whole wheel without hidden remainder is unchanged`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("12.345")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(0, 13L)
+            advanceUntilIdle()
+
+            assertDecimal("13.345", viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Test
+    fun `whole wheel preserves hidden fractional precision`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(presetAmounts = listOf("7.4074068"))
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("100")
+            advanceUntilIdle()
+            assertNear("12.345678", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(0, 13L)
+            advanceUntilIdle()
+
+            assertEquals(InputSource.RATE, viewModel.state.value.source)
+            assertNear("13.345678", viewModel.state.value.doseValue)
+            val rate = viewModel.state.value.rateValue!!
+            assertTrue(rate.compareTo(BigDecimal("108.1")) > 0)
+            job.cancel()
+        }
+
+    @Test
+    fun `fraction wheels preserve hidden precision`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(presetAmounts = listOf("7.4074068"))
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onRateChange("100")
+            advanceUntilIdle()
+            assertNear("12.345678", viewModel.state.value.doseValue)
+
+            viewModel.selectDoseAtPlace(1, 4L)
+            advanceUntilIdle()
+            assertNear("12.445678", viewModel.state.value.doseValue)
+
+            viewModel.onRateChange("100")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(2, 5L)
+            advanceUntilIdle()
+            assertNear("12.355678", viewModel.state.value.doseValue)
+
+            viewModel.onRateChange("100")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(3, 7L)
+            advanceUntilIdle()
+            assertNear("12.346678", viewModel.state.value.doseValue)
+            assertEquals(InputSource.RATE, viewModel.state.value.source)
+            job.cancel()
+        }
+
+    @Test
+    fun `fraction wheel keeps three-decimal dose behavior unchanged`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            val job = launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onDoseChange("12.345")
+            advanceUntilIdle()
+            viewModel.selectDoseAtPlace(1, 4L)
+            advanceUntilIdle()
+
+            assertDecimal("12.445", viewModel.state.value.doseValue)
+            job.cancel()
+        }
+
+    @Suppress("LongParameterList")
     private fun viewModel(
         doseDecimals: Int? = null,
         maxDose: String? = null,
@@ -598,6 +812,15 @@ class CalculatorDosePlaceTest {
     ) {
         assertNotNull(actual)
         assertEquals(0, BigDecimal(expected).compareTo(actual))
+    }
+
+    private fun assertNear(
+        expected: String,
+        actual: BigDecimal?,
+    ) {
+        assertNotNull(actual)
+        val difference = BigDecimal(expected).subtract(actual).abs()
+        assertTrue("expected $expected, actual $actual", difference <= BigDecimal("1E-9"))
     }
 
     private fun assertClose(
