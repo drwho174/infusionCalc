@@ -77,7 +77,7 @@ core/           Result-обёртки, локализованные формат
 6. **`Favorite`** — удалено в v3; текущая БД не содержит таблицу.
 7. **DataStore Preferences**: `disclaimerAcceptedAt`, `disclaimerVersion`, `theme`, `language`, `pumpStep`. **Вес сессии** хранится только в памяти (не на диске) и запрашивается при каждом запуске (S-W, FR-WEIGHT-01). Никаких данных пациента.
 
-Инварианты (SPEC §5.5, DATA-INV-01…10) проверяются валидатором и тестами: `verification` — внутренний признак (в UI не редактируется); у препарата ≥1 `DoseScheme` и ≥1 `ConcentrationPreset`; `doseMin < doseMax`; `doseDecimals`/`rateDecimals` — `null` или 0–6; `maxDose`/`maxRate` не обязаны быть связаны с `doseMax`, их некорректные значения дают `InvalidLimit`; каталожный препарат неизменяем (UPDATE/DELETE отклоняются репозиторием); десятичные — `TEXT` + `BigDecimal` из строки; никаких ПДн/веса-профиля.
+Инварианты (SPEC §5.5, DATA-INV-01…10) проверяются валидатором и тестами: `verification` — внутренний признак (в UI не редактируется); у препарата ≥1 `DoseScheme` и ≥1 `ConcentrationPreset`; `doseMin <= doseMax` (равенство допустимо); `doseDecimals`/`rateDecimals` — `null` или 0–6; `maxDose`/`maxRate` не обязаны быть связаны с `doseMax`; `HardLimitChecker` для нулевых/отрицательных пределов даёт `InvalidLimit`, а редактор не сохраняет новые неположительные значения; каталожный препарат неизменяем (UPDATE/DELETE отклоняются репозиторием); десятичные — `TEXT` + `BigDecimal` из строки; никаких ПДн/веса-профиля.
 
 Каталог: prepopulate + `catalogVersion`; обновление — только с версией приложения (без сети); пользовательские правки сохраняются поверх обновления (FR-DATA-01…05). Миграции обязательны, `schemaDirectory` включён.
 
@@ -102,7 +102,7 @@ core/           Result-обёртки, локализованные формат
 
 **`BigDecimal`, не `Double`** (research-stack §6.3, прогон на JVM): парсинг из строки `new BigDecimal("0.1")`; вычисления `MathContext.DECIMAL128`; округление `HALF_UP` **один раз на выходе**; сравнения — `compareTo`, никогда `equals`; в домене нет `Double`/`Float`.
 
-Политика точности (SPEC §6): ввод до 4 знаков; скорость по умолчанию — 1 знак (при `Q < 1` — 2); доза по умолчанию — 3 знака после разделителя; `doseDecimals`/`rateDecimals` задают максимум 0–6 знаков, `null` сохраняет поведение по умолчанию; конечные нули удаляются; форматирование не меняет raw-значения. `titrationStep` — шаг ручного изменения дозы, а не точность отображения. `roundingOverride` — deprecated и не используется. Round-trip проверка `isRoundTripConsistent` присутствует в ядре, но в производственном UI пока не подключена.
+Политика точности (SPEC §6): ручной ввод дозы — до 3 знаков после разделителя, скорости — до 4; скорость по умолчанию — 1 знак (при `Q < 1` — 2), `rateDecimals` задаёт максимум 0–6 знаков; доза отображается глобально ровно с 3 знаками (`DOSE_DISPLAY_DECIMALS`), завершающие нули сохраняются; `doseDecimals` для дозы больше не используется; `null` `rateDecimals` сохраняет поведение по умолчанию; форматирование не меняет raw-значения. `titrationStep` — legacy-поле, не используемое текущим UI; `roundingOverride` — deprecated и не используется. Round-trip проверка `isRoundTripConsistent` присутствует в ядре, но в производственном UI пока не подключена.
 
 Контракт результата: `Success(value, warnings)` / `Invalid(errors)`; причины отказа типизированы (`ZERO_WEIGHT`, `ZERO_CONCENTRATION`, `NEGATIVE_INPUT`, `UNIT_MISMATCH`, `TOO_MANY_DECIMALS`, `OUT_OF_SAFE_RANGE`, `REQUIRES_CONFIRMATION`). Никаких `NaN`/`Infinity`.
 
@@ -116,7 +116,7 @@ core/           Result-обёртки, локализованные формат
 - Back stack — данные: `rememberNavBackStack(<стартовый ключ>)`; ключи — `@Serializable` (`data object`/`data class : NavKey`), параметры — в конструкторе ключа (не `Bundle`).
 - Декораторы (порядок важен): `rememberSaveableStateHolderNavEntryDecorator()` → `rememberViewModelStoreNavEntryDecorator()` (ViewModel привязана к `NavEntry`) → при необходимости `rememberResultEventBusNavEntryDecorator()`.
 - Result API — возврат данных «назад» из `DrugEditorScreen`/`CatalogScreen` через `ResultEventBus.sendResult<T>()` + `ResultEffect<T>{}` на получателе (есть в 1.2.1).
-- Диалоги/листы — `DialogScene`/`OverlayScene` поверх записи стека (форма под ними не теряет ввод): подтверждение смены схемы, лист **выбора пресета концентрации**, экран сверки high-alert, лист суточной дозы.
+- Диалоги/листы — `DialogScene`/`OverlayScene` поверх записи стека (форма под ними не теряет ввод): подтверждение смены препарата, лист **выбора пресета концентрации**, экран сверки high-alert, лист суточной дозы. Смены схемы в UI нет.
 - **S-W «Вес пациента»** — отдельный экран при запуске (после дисклеймера, до списка); вес держится в `WeightStore` (in-memory, `Application`-скоуп), не в Room/DataStore. Стартовый ключ back stack: S-0 → S-W → S-1 или (если дисклеймер принят) S-W → S-1.
 - Back — единственная точка `onBack = { backStack.removeLastOrNull() }`; перехват «есть несохранённые изменения» — `NavigationBackHandler` на экране.
 - Deep links, предиктивный pop-жест, метаданные заголовков — **не в MVP** (1.2.1, D-…).
@@ -130,7 +130,7 @@ core/           Result-обёртки, локализованные формат
 - Экран = `@Composable` + `ViewModel` c `StateFlow<UiState>` (иммутабельный `data class`); события — sealed `UiEvent`; математики в composable нет.
 - **Единая форма (D-1)**: поля «Доза» и «Скорость» оба редактируемы; источник — последнее изменённое поле, вычисленное помечается «≈»; переключателя направления нет. Пересчёт синхронный, не изменяет поле в фокусе, округляет только для отображения.
 - Ввод чисел по N-1…N-14 (DESIGN §5.2), состояние поля `Empty/Partial/Valid/Error`; `tnum` для табличных цифр; IME-инсеты (`imePadding`), edge-to-edge.
-- Усиленный режим: предупреждения не модальные и не отключаются; `SOFT_WARN`/`CRITICAL_WARN` из `Limit` отложены; текущие `maxDose`/`maxRate` дают статусы `Exceeded`/`Unavailable`/`InvalidLimit` без автокоррекции; блокировка подтверждения появится только с отдельным действием подтверждения.
+- Усиленный режим: предупреждения не модальные и не отключаются; `SOFT_WARN`/`CRITICAL_WARN` из `Limit` отложены; текущие `maxDose`/`maxRate` дают статусы `NotSet`/`Within`/`Exceeded`/`Unavailable`/`InvalidLimit` без автокоррекции; блокировка подтверждения появится только с отдельным действием подтверждения. `maxDose` редактируется в схеме и сбрасывается при изменении `amountUnit`/`perKg`/`perTime`; `maxRate` — в мл/ч и при смене размерности не сбрасывается.
 - Доступность: `enableAccessibilityChecks()`, семантика `heading()`/`stateDescription`/`error()`, live-region результата с задержкой 600 мс, тач-цели 48dp.
 
 ---
