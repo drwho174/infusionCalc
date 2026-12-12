@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 
 private const val WHOLE_WHEEL_RADIUS = 99L
 private const val WHOLE_FULL_RANGE_LIMIT = 10_000L
+private const val DIGIT_MODULUS = 10
 private const val WHEEL_VISIBLE_ITEMS = 5
 private const val DOSE_FRACTION_PLACES = 3
 private const val WHOLE_WHEEL_WEIGHT = 1.7f
@@ -117,6 +118,7 @@ fun DoseDigitPicker(
                         onSelect = { onSelect(0, it) },
                         label = stringResource(R.string.dose_whole),
                         place = 0,
+                        descending = true,
                         modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
                     )
                 }
@@ -131,8 +133,7 @@ fun DoseDigitPicker(
                 )
                 digits.fractions.forEachIndexed { index, digit ->
                     val place = index + 1
-                    Wheel(
-                        values = 0L..9L,
+                    CyclicFractionWheel(
                         selected = digit.toLong(),
                         onSelect = { onSelect(place, it) },
                         label =
@@ -233,12 +234,18 @@ private fun Wheel(
     onSelect: (Long) -> Unit,
     label: String,
     place: Int,
+    descending: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val count = values.count()
     if (count <= 0) return
     val start = values.first
-    val selectedIndex = (selected - start).coerceIn(0L, (count - 1).toLong()).toInt()
+    val selectedIndex =
+        if (descending) {
+            (values.last - selected).coerceIn(0L, (count - 1).toLong()).toInt()
+        } else {
+            (selected - start).coerceIn(0L, (count - 1).toLong()).toInt()
+        }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     val density = LocalDensity.current
@@ -250,7 +257,7 @@ private fun Wheel(
     var programmaticSync by remember { mutableStateOf(false) }
     var lastNotified by remember { mutableStateOf(selected) }
 
-    LaunchedEffect(selected, start, values.last) {
+    LaunchedEffect(selected, start, values.last, descending) {
         // Внешнее значение всегда авторитетно. Программная прокрутка не
         // должна попадать в onSelect; после неё ждём остановки списка.
         programmaticSync = true
@@ -264,7 +271,7 @@ private fun Wheel(
         programmaticSync = false
     }
 
-    LaunchedEffect(listState, start, values.last) {
+    LaunchedEffect(listState, start, values.last, descending) {
         snapshotFlow {
             if (listState.isScrollInProgress) {
                 null
@@ -273,7 +280,12 @@ private fun Wheel(
             }
         }.collect { centerIndex ->
             if (!programmaticSync && centerIndex != null) {
-                val value = start + centerIndex
+                val value =
+                    if (descending) {
+                        values.last - centerIndex
+                    } else {
+                        start + centerIndex
+                    }
                 if (value != lastNotified) {
                     lastNotified = value
                     onSelect(value)
@@ -310,7 +322,7 @@ private fun Wheel(
                     .fadingWheelEdges(),
         ) {
             items(count = count) { index ->
-                val itemValue = start + index
+                val itemValue = if (descending) values.last - index else start + index
                 val isSelected = itemValue == selected
                 val selectedBackground =
                     if (isSelected) {
@@ -363,6 +375,155 @@ private fun Wheel(
                                     "dose_wheel_${place}_item_$itemValue"
                                 },
                             ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Composable
+private fun CyclicFractionWheel(
+    selected: Long,
+    onSelect: (Long) -> Unit,
+    label: String,
+    place: Int,
+    modifier: Modifier = Modifier,
+) {
+    val middle = Int.MAX_VALUE / 2
+    val initialIndex = middle - Math.floorMod(middle, DIGIT_MODULUS) + selected.toInt()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val density = LocalDensity.current
+    val centeredOffset =
+        with(density) {
+            ((wheelHeight.toPx() - rowHeight.toPx()) / 2 - rowHeight.toPx() * WHEEL_EDGE_ITEM_COUNT)
+                .roundToInt()
+        }
+    var programmaticSync by remember { mutableStateOf(false) }
+    var lastNotified by remember { mutableStateOf(selected) }
+
+    LaunchedEffect(selected) {
+        programmaticSync = true
+        lastNotified = selected
+        val currentIndex = listState.firstVisibleItemIndex
+        val currentDigit = Math.floorMod(currentIndex, DIGIT_MODULUS)
+        val forward = Math.floorMod(selected.toInt() - currentDigit, DIGIT_MODULUS)
+        val delta = if (forward <= DIGIT_MODULUS / 2) forward else forward - DIGIT_MODULUS
+        val targetIndex = (currentIndex + delta).coerceIn(0, Int.MAX_VALUE - 1)
+        if (
+            listState.firstVisibleItemIndex != targetIndex ||
+            listState.firstVisibleItemScrollOffset != centeredOffset
+        ) {
+            listState.scrollToItem(targetIndex, centeredOffset)
+        }
+        programmaticSync = false
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (listState.isScrollInProgress) {
+                null
+            } else {
+                listState.layoutInfo.centerItemIndex()
+            }
+        }.collect { centerIndex ->
+            if (!programmaticSync && centerIndex != null) {
+                val value = Math.floorMod(centerIndex, DIGIT_MODULUS).toLong()
+                if (value != lastNotified) {
+                    lastNotified = value
+                    onSelect(value)
+                }
+            }
+        }
+    }
+
+    fun selectValue(value: Long) {
+        if (value == lastNotified) return
+        lastNotified = value
+        onSelect(value)
+    }
+
+    Box(
+        modifier =
+            modifier
+                .height(wheelHeight)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = selected.toString()
+                },
+    ) {
+        LazyColumn(
+            state = listState,
+            flingBehavior = flingBehavior,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(vertical = rowHeight * WHEEL_EDGE_ITEM_COUNT),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(wheelHeight)
+                    .testTag("dose_wheel_$place")
+                    .fadingWheelEdges(),
+        ) {
+            items(count = Int.MAX_VALUE) { index ->
+                val itemValue = Math.floorMod(index, DIGIT_MODULUS).toLong()
+                val isSelected = itemValue == selected
+                val selectedBackground =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = SELECTED_WHEEL_ALPHA)
+                    } else {
+                        Color.Transparent
+                    }
+                val itemModifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .clickable { selectValue(itemValue) }
+                        .background(selectedBackground, RoundedCornerShape(8.dp))
+                        .testTag(
+                            if (isSelected) {
+                                "dose_wheel_${place}_selected"
+                            } else {
+                                "dose_wheel_${place}_item_$itemValue"
+                            },
+                        )
+                Box(
+                    modifier = itemModifier,
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = itemValue.toString(),
+                        style =
+                            if (isSelected) {
+                                MaterialTheme.typography.headlineSmall
+                            } else {
+                                MaterialTheme.typography.titleMedium
+                            },
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha =
+                                        (
+                                            NEIGHBOR_BASE_ALPHA -
+                                                minOf(
+                                                    abs(itemValue - selected).toInt(),
+                                                    DIGIT_MODULUS - abs(itemValue - selected).toInt(),
+                                                ) * NEIGHBOR_MAX_ALPHA_STEP
+                                        ).coerceAtLeast(NEIGHBOR_MIN_ALPHA),
+                                )
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier =
+                            if (isSelected) {
+                                Modifier.testTag("dose_digit_${place}_value")
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             }

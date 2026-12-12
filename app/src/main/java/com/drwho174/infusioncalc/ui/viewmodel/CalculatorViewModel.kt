@@ -99,10 +99,10 @@ class CalculatorViewModel(
             buildState(drug, weight, formState, folders, memberships[drugId].orEmpty())
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalculatorUiState())
 
-    fun onDoseChange(raw: String) {
-        normalizeDecimalInputOrNull(raw, MAX_DOSE_INPUT_DECIMALS)?.let { text ->
-            form.update { it.copy(source = InputSource.DOSE, doseText = text) }
-        }
+    fun onDoseChange(raw: String): Boolean {
+        val text = normalizeDecimalInputOrNull(raw, MAX_DOSE_INPUT_DECIMALS) ?: return false
+        form.update { it.copy(source = InputSource.DOSE, doseText = text) }
+        return true
     }
 
     fun onRateChange(raw: String) {
@@ -242,7 +242,9 @@ class CalculatorViewModel(
         val current = state.value
         when (formState.source) {
             InputSource.DOSE -> {
-                val dose = formState.doseText.toBigDecimalOrNull() ?: return
+                // Пустое поле стартует с нулевого значения, чтобы начальное
+                // положение колёс 0.000 сразу было рабочим.
+                val dose = formState.doseText.toBigDecimalOrNull() ?: BigDecimal.ZERO
                 val nextDose = replaceDosePlace(dose, place, selected)
                 form.update {
                     it.copy(

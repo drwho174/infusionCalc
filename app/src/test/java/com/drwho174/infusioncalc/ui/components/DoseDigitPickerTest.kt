@@ -62,11 +62,11 @@ class DoseDigitPickerTest {
             }
         }
 
-        composeRule.onNodeWithTag("dose_wheel_0").performScrollToIndex(19)
-        composeRule.waitUntil(5_000) { selectedValue == 19L }
+        composeRule.onNodeWithTag("dose_wheel_0_item_13").performClick()
+        composeRule.waitUntil(5_000) { selectedValue == 13L }
 
         assertEquals(0, selectedPlace)
-        assertEquals(19L, selectedValue)
+        assertEquals(13L, selectedValue)
     }
 
     @Test
@@ -336,7 +336,7 @@ class DoseDigitPickerTest {
             }
         }
 
-        composeRule.onNodeWithTag("dose_wheel_0").performTouchInput { swipeDown() }
+        composeRule.onNodeWithTag("dose_wheel_0").performTouchInput { swipeUp() }
         composeRule.waitUntil(5_000) { calls > 0 }
 
         assertTrue(lastSelected < 10001L)
@@ -365,6 +365,7 @@ class DoseDigitPickerTest {
 
         composeRule.onNodeWithTag("dose_wheel_2").performTouchInput { swipeUp() }
         composeRule.onNodeWithTag("dose_wheel_2").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
         composeRule.waitUntil(5_000) { calls > 0 }
 
         assertTrue(lastSelected >= 0L)
@@ -445,8 +446,8 @@ class DoseDigitPickerTest {
             }
         }
 
-        composeRule.onNodeWithTag("dose_wheel_0").performTouchInput { swipeUp() }
-        composeRule.waitUntil(5_000) { selectedValue >= 10000L }
+        composeRule.onNodeWithTag("dose_wheel_0").performTouchInput { swipeDown() }
+        composeRule.waitUntil(5_000) { selectedValue > 10000L }
         composeRule.waitForIdle()
 
         composeRule
@@ -464,6 +465,56 @@ class DoseDigitPickerTest {
         composeRule.waitForIdle()
 
         (0..3).forEach { place -> assertCentered(place) }
+    }
+
+    @Test
+    fun `whole wheel displays larger values above smaller values`() {
+        composeRule.setContent {
+            InfusionCalcTheme {
+                DoseDigitPicker(value = BigDecimal("12.345"), onSelect = { _, _ -> })
+            }
+        }
+
+        val selected =
+            composeRule
+                .onNodeWithTag("dose_wheel_0_selected")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val larger =
+            composeRule
+                .onNodeWithTag("dose_wheel_0_item_13")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val smaller =
+            composeRule
+                .onNodeWithTag("dose_wheel_0_item_11")
+                .fetchSemanticsNode()
+                .boundsInRoot
+
+        assertTrue(larger.top < selected.top)
+        assertTrue(smaller.top > selected.top)
+    }
+
+    @Test
+    fun `fractional wheel wraps from nine to zero`() {
+        var value by mutableStateOf(BigDecimal("12.349"))
+        var selectedValue = -1L
+        composeRule.setContent {
+            InfusionCalcTheme {
+                DoseDigitPicker(
+                    value = value,
+                    onSelect = { place, selected ->
+                        selectedValue = selected
+                        value = valueAtPlace(value, place, selected)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dose_wheel_3_item_0").performClick()
+        composeRule.waitUntil(5_000) { selectedValue == 0L }
+
+        composeRule.onNodeWithTag("dose_digit_3_value", useUnmergedTree = true).assertTextEquals("0")
     }
 
     @Test

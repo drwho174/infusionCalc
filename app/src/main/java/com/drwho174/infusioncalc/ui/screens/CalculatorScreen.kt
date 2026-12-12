@@ -48,7 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drwho174.infusioncalc.R
@@ -66,6 +68,8 @@ import com.drwho174.infusioncalc.ui.isEnglishUi
 import com.drwho174.infusioncalc.ui.schemeLabel
 import com.drwho174.infusioncalc.ui.viewmodel.CalculatorUiState
 import com.drwho174.infusioncalc.ui.viewmodel.CalculatorViewModel
+import com.drwho174.infusioncalc.ui.viewmodel.InputSource
+import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,6 +114,16 @@ private fun CalculatorContent(
     var showBuiltInDeleteError by remember { mutableStateOf(false) }
     var showArchiveError by remember { mutableStateOf(false) }
     var presetDialogOpen by remember { mutableStateOf(false) }
+    var doseInput by remember { mutableStateOf(TextFieldValue(state.displayDose)) }
+    LaunchedEffect(state.displayDose) {
+        if (doseInput.text != state.displayDose) {
+            doseInput =
+                TextFieldValue(
+                    text = state.displayDose,
+                    selection = TextRange(state.displayDose.length),
+                )
+        }
+    }
     val scheme = state.scheme
     val preset = state.preset
     val unitLabel = scheme?.let { schemeLabel(it.amountUnit, it.perKg, it.perTime) } ?: ""
@@ -316,13 +330,29 @@ private fun CalculatorContent(
 
             Spacer(Modifier.height(16.dp))
             DoseDigitPicker(
-                value = state.doseValue,
+                value =
+                    state.doseValue
+                        ?: BigDecimal.ZERO.takeIf {
+                            state.concentration != null &&
+                                !state.unitMismatch &&
+                                state.source == InputSource.DOSE
+                        },
                 onSelect = viewModel::selectDoseAtPlace,
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
-                value = state.displayDose,
-                onValueChange = viewModel::onDoseChange,
+                value = doseInput,
+                onValueChange = {
+                    if (viewModel.onDoseChange(it.text)) {
+                        doseInput = it
+                    } else {
+                        doseInput =
+                            TextFieldValue(
+                                text = state.displayDose,
+                                selection = TextRange(state.displayDose.length),
+                            )
+                    }
+                },
                 label = { Text(stringResource(R.string.dose)) },
                 suffix = { Text(unitLabel) },
                 supportingText = { Text(rangeText) },

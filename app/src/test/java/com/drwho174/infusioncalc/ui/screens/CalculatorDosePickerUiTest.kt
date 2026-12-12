@@ -4,8 +4,10 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.drwho174.infusioncalc.domain.WeightStore
 import com.drwho174.infusioncalc.domain.model.ConcentrationMode
@@ -42,6 +44,31 @@ class CalculatorDosePickerUiTest {
         assertEquals(InputSource.RATE, viewModel.state.value.source)
         assertEquals(0, BigDecimal("1.1").compareTo(viewModel.state.value.doseValue))
         composeRule.onNodeWithTag("dose_digit_1_value", useUnmergedTree = true).assertTextEquals("1")
+    }
+
+    @Test
+    fun `initial picker shows zero point zero zero zero`() {
+        show()
+
+        (0..3).forEach { place ->
+            composeRule
+                .onNodeWithTag("dose_digit_${place}_value", useUnmergedTree = true)
+                .assertTextEquals("0")
+        }
+    }
+
+    @Test
+    fun `dot keeps subsequent input in fractional part`() {
+        val viewModel = show()
+
+        composeRule.onNodeWithTag("dose_input").performTextReplacement("0")
+        composeRule.onNodeWithTag("dose_input").performTextInput(".")
+        composeRule.onNodeWithTag("dose_input").performTextInput("2")
+        composeRule.waitForIdle()
+
+        assertEquals("0.2", viewModel.state.value.displayDose)
+        composeRule.onNodeWithTag("dose_digit_0_value", useUnmergedTree = true).assertTextEquals("0")
+        composeRule.onNodeWithTag("dose_digit_1_value", useUnmergedTree = true).assertTextEquals("2")
     }
 
     @Test
@@ -84,7 +111,8 @@ class CalculatorDosePickerUiTest {
     fun `whole wheel selection preserves fractional digits`() {
         val viewModel = show(dose = "12.345")
 
-        selectWheel(place = 0, index = 13)
+        composeRule.onNodeWithTag("dose_wheel_0_item_13").performClick()
+        composeRule.waitForIdle()
 
         assertEquals(0, BigDecimal("13.345").compareTo(viewModel.state.value.doseValue))
         composeRule.onNodeWithTag("dose_digit_0_value", useUnmergedTree = true).assertTextEquals("13")
