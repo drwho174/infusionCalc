@@ -41,7 +41,7 @@ class CalculatorWeightLifecycleTest {
     }
 
     @Test
-    fun `switching to another drug clears the previous weight`() =
+    fun `switching to another drug keeps the session weight`() =
         runTest(dispatcher) {
             val store = WeightStore().apply { set(BigDecimal("70")) }
             val repository = FakeDrugRepository(listOf(drug("d1"), drug("d2", perKg = true)))
@@ -58,9 +58,9 @@ class CalculatorWeightLifecycleTest {
             second.onRateChange("2.625")
             advanceUntilIdle()
 
-            assertNull(store.weight.value)
-            assertNull(second.state.value.weight)
-            assertNull(second.state.value.doseValue)
+            assertEquals(0, BigDecimal("70").compareTo(store.weight.value))
+            assertEquals(0, BigDecimal("70").compareTo(second.state.value.weight))
+            assertEquals(0, BigDecimal("0.1").compareTo(second.state.value.doseValue))
             firstJob.cancel()
             secondJob.cancel()
         }

@@ -109,7 +109,7 @@
 |---|---|---|
 | Оба направления в единой форме, без переключателей | D-1, FR-CALC-01…03, ACC-1/2; DESIGN DS-2/§4.3; TECH-PLAN §6 | ✓ |
 | Единицы из инструкций, ручное изменение | D-2/D-4, FR-UNIT-01…10, DATA-SCHEME, SC-6/SC-7; DESIGN §4.5; TECH-PLAN §3 | ✓ |
-| Ручной вес, сброс при смене препарата | D-6, FR-WEIGHT-01…06; DESIGN §4.3/§5.2; TECH-PLAN §4 | ✓ |
+| Ручной вес, сохраняется в сессии при смене препарата | D-6, FR-WEIGHT-01…06; DESIGN §4.3/§5.2; TECH-PLAN §4 | ✓ |
 | Room без облака, офлайн | NFR-OFF, NFR-PRIV, D-11; TECH-PLAN §3; DESIGN DS-9 | ✓ |
 | RU + EN | §8.6, Приложение C; DESIGN §9; TECH-PLAN §7 | ✓ |
 | Палитра Calc1, бирюза, dynamic color выключен | NFR-UI-01…05, §8.8; DESIGN §7; research-ux §11 | ✓ |

@@ -84,10 +84,6 @@ class CalculatorViewModel(
     private val form = MutableStateFlow(CalculatorForm())
     private var deleteInFlight = false
 
-    init {
-        weightStore.onDrugOpened(drugId)
-    }
-
     val state: StateFlow<CalculatorUiState> =
         combine(
             repository.observeDrug(drugId),
