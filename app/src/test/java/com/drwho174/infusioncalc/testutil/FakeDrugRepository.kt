@@ -11,6 +11,7 @@ import com.drwho174.infusioncalc.domain.repository.CatalogSeedWriter
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
 import com.drwho174.infusioncalc.domain.repository.LegacyBuiltInWriter
+import com.drwho174.infusioncalc.domain.repository.PermanentDeleteResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -34,6 +35,8 @@ class FakeDrugRepository(
     var saveFailure: Throwable? = null
     var deleteFailure: Throwable? = null
     var restoreFailure: Throwable? = null
+    var permanentDeleteFailure: Throwable? = null
+    var permanentDeleteOverride: (suspend (String) -> PermanentDeleteResult)? = null
     var restoreOverride: (suspend (String) -> ArchiveResult)? = null
     var observeArchivedOverride: (() -> Flow<List<Drug>>)? = null
 
@@ -200,4 +203,21 @@ class FakeDrugRepository(
         }
 
     override suspend fun delete(id: String): ArchiveResult = archive(id)
+
+    override suspend fun deletePermanently(id: String): PermanentDeleteResult =
+        EditionLock.mutex.withLock {
+            permanentDeleteFailure?.let { throw it }
+            permanentDeleteOverride?.let { return@withLock it(id) }
+            val drug =
+                drugs.value.firstOrNull { it.id == id }
+                    ?: return@withLock PermanentDeleteResult.NotFound
+            when {
+                drug.isBuiltIn -> PermanentDeleteResult.BuiltIn
+                !drug.archived -> PermanentDeleteResult.NotArchived
+                else -> {
+                    drugs.value = drugs.value.filterNot { it.id == id }
+                    PermanentDeleteResult.Deleted
+                }
+            }
+        }
 }

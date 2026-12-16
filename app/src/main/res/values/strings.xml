@@ -30,6 +30,14 @@
     <string name="archive_not_found">Drug not found</string>
     <string name="archive_builtin">Built-in drugs cannot be restored</string>
     <string name="archive_restore_failed">Could not restore the drug</string>
+    <string name="archive_delete_permanently">Delete permanently</string>
+    <string name="archive_deleting">Deleting…</string>
+    <string name="archive_deleted">Drug deleted permanently</string>
+    <string name="archive_delete_failed">Could not delete the drug</string>
+    <string name="archive_delete_not_archived">Drug is not in the archive</string>
+    <string name="archive_delete_builtin">Built-in drugs cannot be deleted</string>
+    <string name="archive_delete_confirm_title">Delete drug permanently?</string>
+    <string name="archive_delete_confirm_body">The drug and its schemes, presets and folder links will be removed permanently. This cannot be undone.</string>
     <string name="drug_archived_snackbar">Drug archived</string>
     <string name="undo">Undo</string>
     <string name="archive_undone">Archiving undone</string>
@@ -41,18 +49,20 @@
 
     <!-- weight -->
     <string name="weight_title">Patient weight</string>
-    <string name="weight_subtitle">Enter the patient\'s weight — it applies until you switch to another drug</string>
+    <string name="weight_subtitle">Enter the patient\'s weight — it applies to all drugs in this session</string>
     <string name="weight_label">Weight, kg</string>
     <string name="edit_weight">Edit weight</string>
     <string name="weight_button_value">%1$s kg</string>
     <string name="weight_hint">e.g. 70</string>
-    <string name="weight_invalid">Enter a valid number</string>
+    <string name="weight_invalid">Enter a weight from 0.3 to 300 kg</string>
     <string name="weight_continue">Continue</string>
+    <string name="weight_skip">Continue without weight</string>
+    <string name="weight_skip_hint">You can enter a weight later for per-kg calculations.</string>
     <string name="weight_clear">Clear weight</string>
     <string name="weight_clear_title">Clear weight?</string>
-    <string name="weight_clear_body">The saved weight will be removed. Per-kg calculations will require a new weight.</string>
+    <string name="weight_clear_body">The current weight will be cleared. Per-kg calculations will require entering it again.</string>
     <string name="weight_clear_confirm">Clear</string>
-    <string name="weight_note">Weight is not stored on the device.</string>
+    <string name="weight_note">Weight is kept in memory until the app is closed.</string>
 
     <!-- catalog -->
     <string name="catalog_title">Drugs</string>

@@ -28,6 +28,16 @@ sealed interface ArchiveResult {
     data object NotFound : ArchiveResult
 }
 
+sealed interface PermanentDeleteResult {
+    data object Deleted : PermanentDeleteResult
+
+    data object NotArchived : PermanentDeleteResult
+
+    data object BuiltIn : PermanentDeleteResult
+
+    data object NotFound : PermanentDeleteResult
+}
+
 @Suppress("TooManyFunctions")
 interface DrugRepository {
     fun observeDrugs(): Flow<List<Drug>>
@@ -71,6 +81,12 @@ interface DrugRepository {
     suspend fun archive(id: String): ArchiveResult
 
     suspend fun restore(id: String): ArchiveResult
+
+    /**
+     * Окончательно удаляет только архивный пользовательский препарат.
+     * Связанные схемы, пресеты и папки удаляются каскадно.
+     */
+    suspend fun deletePermanently(id: String): PermanentDeleteResult
 
     /** Пользовательское удаление: мягкое архивирование. */
     suspend fun delete(id: String): ArchiveResult

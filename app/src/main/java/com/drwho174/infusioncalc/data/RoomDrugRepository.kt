@@ -14,6 +14,7 @@ import com.drwho174.infusioncalc.domain.repository.CatalogSeedWriter
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
 import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
 import com.drwho174.infusioncalc.domain.repository.LegacyBuiltInWriter
+import com.drwho174.infusioncalc.domain.repository.PermanentDeleteResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -275,6 +276,21 @@ class RoomDrugRepository(
         }
 
     override suspend fun delete(id: String): ArchiveResult = archive(id)
+
+    override suspend fun deletePermanently(id: String): PermanentDeleteResult =
+        withContext(Dispatchers.IO) {
+            EditionLock.mutex.withLock {
+                val drug =
+                    dao.getDrug(id)?.toDomain()
+                        ?: return@withLock PermanentDeleteResult.NotFound
+                when {
+                    drug.isBuiltIn -> PermanentDeleteResult.BuiltIn
+                    !drug.archived -> PermanentDeleteResult.NotArchived
+                    dao.deleteArchivedDrug(id) == 0 -> PermanentDeleteResult.NotArchived
+                    else -> PermanentDeleteResult.Deleted
+                }
+            }
+        }
 
     private companion object {
         const val MIN_DECIMALS = 0

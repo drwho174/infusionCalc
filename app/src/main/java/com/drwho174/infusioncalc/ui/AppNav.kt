@@ -114,15 +114,17 @@ fun AppNav(
                     )
                 }
                 entry<WeightKey> {
+                    val leaveWeight: () -> Unit = {
+                        if (backStack.any { it is CatalogKey }) {
+                            backStack.removeLastOrNull()
+                        } else {
+                            backStack.add(CatalogKey)
+                        }
+                    }
                     WeightScreen(
                         viewModel = koinViewModel(),
-                        onContinue = {
-                            if (backStack.any { it is CatalogKey }) {
-                                backStack.removeLastOrNull()
-                            } else {
-                                backStack.add(CatalogKey)
-                            }
-                        },
+                        onContinue = leaveWeight,
+                        onSkip = leaveWeight,
                     )
                 }
                 entry<CatalogKey> {

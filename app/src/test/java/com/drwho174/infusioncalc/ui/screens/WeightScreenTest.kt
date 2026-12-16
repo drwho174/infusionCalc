@@ -22,11 +22,11 @@ class WeightScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `clear weight is confirmed and removes stored weight`() {
+    fun `clear weight is confirmed and removes stored weight without leaving the screen`() {
         val store = WeightStore().apply { set(BigDecimal("70")) }
         val viewModel = WeightViewModel(store)
         var continued = 0
-        show(viewModel) { continued++ }
+        show(viewModel, onContinue = { continued++ })
 
         composeRule.onNodeWithText("Clear weight").performClick()
         composeRule.onNodeWithText("Clear weight?").assertExists()
@@ -35,7 +35,22 @@ class WeightScreenTest {
 
         assertNull(store.weight.value)
         assertEquals("", viewModel.state.value.text)
-        assertEquals(1, continued)
+        assertEquals(0, continued)
+        composeRule.onNodeWithText("Continue without weight").assertExists()
+    }
+
+    @Test
+    fun `continue without weight skips commit and continues`() {
+        val store = WeightStore()
+        val viewModel = WeightViewModel(store)
+        var skipped = 0
+        show(viewModel, onContinue = {}, onSkip = { skipped++ })
+
+        composeRule.onNodeWithText("Continue without weight").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, skipped)
+        assertNull(store.weight.value)
     }
 
     @Test
@@ -43,7 +58,7 @@ class WeightScreenTest {
         val store = WeightStore().apply { set(BigDecimal("70")) }
         val viewModel = WeightViewModel(store)
         var continued = 0
-        show(viewModel) { continued++ }
+        show(viewModel, onContinue = { continued++ })
 
         composeRule.onNodeWithText("Clear weight").performClick()
         composeRule.onNodeWithText("Cancel").performClick()
@@ -57,10 +72,11 @@ class WeightScreenTest {
     private fun show(
         viewModel: WeightViewModel,
         onContinue: () -> Unit,
+        onSkip: () -> Unit = onContinue,
     ) {
         composeRule.setContent {
             InfusionCalcTheme {
-                WeightScreen(viewModel = viewModel, onContinue = onContinue)
+                WeightScreen(viewModel = viewModel, onContinue = onContinue, onSkip = onSkip)
             }
         }
         composeRule.waitForIdle()

@@ -45,10 +45,26 @@ class WeightViewModelTest {
     }
 
     @Test
+    fun `weight below the technical minimum is invalid`() {
+        val viewModel = WeightViewModel(WeightStore())
+        viewModel.onTextChange("0.2")
+        assertFalse(viewModel.state.value.valid)
+    }
+
+    @Test
     fun `invalid input is not committed`() {
         val store = WeightStore()
         val viewModel = WeightViewModel(store)
         viewModel.onTextChange("abc")
+        viewModel.commit()
+        assertNull(store.weight.value)
+    }
+
+    @Test
+    fun `out of range weight is not committed`() {
+        val store = WeightStore()
+        val viewModel = WeightViewModel(store)
+        viewModel.onTextChange("301")
         viewModel.commit()
         assertNull(store.weight.value)
     }
@@ -71,5 +87,15 @@ class WeightViewModelTest {
         assertNull(store.weight.value)
         assertEquals("", viewModel.state.value.text)
         assertFalse(viewModel.state.value.valid)
+        assertFalse(viewModel.state.value.hasWeight)
+    }
+
+    @Test
+    fun `committing a weight marks it as present in the session`() {
+        val viewModel = WeightViewModel(WeightStore())
+        viewModel.onTextChange("70")
+        viewModel.commit()
+
+        assertTrue(viewModel.state.value.hasWeight)
     }
 }

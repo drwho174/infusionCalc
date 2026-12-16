@@ -45,6 +45,9 @@ abstract class DrugDao {
     @Query("UPDATE drugs SET archived = 0 WHERE id = :id AND isBuiltIn = 0 AND archived = 1")
     abstract suspend fun restoreDrug(id: String): Int
 
+    @Query("DELETE FROM drugs WHERE id = :id AND isBuiltIn = 0 AND archived = 1")
+    abstract suspend fun deleteArchivedDrug(id: String): Int
+
     @Upsert
     abstract suspend fun insertDrug(drug: DrugEntity)
 

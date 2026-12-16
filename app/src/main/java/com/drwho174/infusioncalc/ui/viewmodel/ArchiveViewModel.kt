@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.domain.repository.DrugRepository
+import com.drwho174.infusioncalc.domain.repository.PermanentDeleteResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,26 @@ internal fun ArchiveResult.toArchiveRestoreFeedback(): ArchiveRestoreFeedback =
         -> ArchiveRestoreFeedback.Failed
     }
 
+sealed interface ArchiveDeleteFeedback {
+    data object Deleted : ArchiveDeleteFeedback
+
+    data object NotFound : ArchiveDeleteFeedback
+
+    data object BuiltIn : ArchiveDeleteFeedback
+
+    data object NotArchived : ArchiveDeleteFeedback
+
+    data object Failed : ArchiveDeleteFeedback
+}
+
+internal fun PermanentDeleteResult.toArchiveDeleteFeedback(): ArchiveDeleteFeedback =
+    when (this) {
+        PermanentDeleteResult.Deleted -> ArchiveDeleteFeedback.Deleted
+        PermanentDeleteResult.NotFound -> ArchiveDeleteFeedback.NotFound
+        PermanentDeleteResult.BuiltIn -> ArchiveDeleteFeedback.BuiltIn
+        PermanentDeleteResult.NotArchived -> ArchiveDeleteFeedback.NotArchived
+    }
+
 sealed interface ArchiveUiState {
     data object Loading : ArchiveUiState
 
@@ -61,8 +82,14 @@ class ArchiveViewModel(
     private val _restoringIds = MutableStateFlow<Set<String>>(emptySet())
     val restoringIds: StateFlow<Set<String>> = _restoringIds.asStateFlow()
 
+    private val _deletingIds = MutableStateFlow<Set<String>>(emptySet())
+    val deletingIds: StateFlow<Set<String>> = _deletingIds.asStateFlow()
+
     private val feedbackChannel = Channel<ArchiveRestoreFeedback>(Channel.CONFLATED)
     val feedback: Flow<ArchiveRestoreFeedback> = feedbackChannel.receiveAsFlow()
+
+    private val deleteFeedbackChannel = Channel<ArchiveDeleteFeedback>(Channel.CONFLATED)
+    val deleteFeedback: Flow<ArchiveDeleteFeedback> = deleteFeedbackChannel.receiveAsFlow()
 
     private val retryTrigger = MutableStateFlow(0)
 
@@ -92,6 +119,31 @@ class ArchiveViewModel(
             } finally {
                 _restoringIds.update { it - id }
             }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    fun deletePermanently(id: String) {
+        if (!beginDelete(id)) return
+        viewModelScope.launch {
+            try {
+                val result = repository.deletePermanently(id)
+                deleteFeedbackChannel.trySend(result.toArchiveDeleteFeedback())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                deleteFeedbackChannel.trySend(ArchiveDeleteFeedback.Failed)
+            } finally {
+                _deletingIds.update { it - id }
+            }
+        }
+    }
+
+    private fun beginDelete(id: String): Boolean {
+        while (true) {
+            val current = _deletingIds.value
+            if (id in current) return false
+            if (_deletingIds.compareAndSet(current, current + id)) return true
         }
     }
 

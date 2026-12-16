@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.drwho174.infusioncalc.domain.WeightStore
@@ -74,6 +75,40 @@ class ArchiveScreenTest {
         composeRule.onNodeWithText("Archived drug").assertIsDisplayed()
         composeRule.onNodeWithText("My edition").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test
+    fun `permanent delete requires confirmation and removes the drug`() {
+        val archived =
+            Drug(
+                id = "archived",
+                nameRu = "Архивный",
+                nameEn = "Archived drug",
+                archived = true,
+            )
+        val viewModel = ArchiveViewModel(FakeDrugRepository(listOf(archived)))
+
+        composeRule.setContent {
+            InfusionCalcTheme {
+                ArchiveScreen(viewModel = viewModel, onBack = {})
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Archived drug").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Delete permanently").performClick()
+        composeRule.onNodeWithText("Delete drug permanently?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Archived drug").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Delete permanently").performClick()
+        composeRule.onNodeWithTag("archive_delete_confirm").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Archive is empty").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Archive is empty").assertIsDisplayed()
     }
 
     @Test

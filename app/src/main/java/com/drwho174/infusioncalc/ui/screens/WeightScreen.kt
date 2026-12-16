@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +37,7 @@ import com.drwho174.infusioncalc.ui.viewmodel.WeightViewModel
 fun WeightScreen(
     viewModel: WeightViewModel,
     onContinue: () -> Unit,
+    onSkip: () -> Unit = onContinue,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -42,9 +46,12 @@ fun WeightScreen(
         state = state,
         onTextChange = viewModel::onTextChange,
         onCommit = {
-            viewModel.commit()
-            onContinue()
+            if (viewModel.state.value.valid) {
+                viewModel.commit()
+                onContinue()
+            }
         },
+        onSkip = onSkip,
         onClear = { showClearConfirm = true },
     )
 
@@ -53,18 +60,19 @@ fun WeightScreen(
             onConfirm = {
                 showClearConfirm = false
                 viewModel.clear()
-                onContinue()
             },
             onDismiss = { showClearConfirm = false },
         )
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun WeightForm(
     state: WeightUiState,
     onTextChange: (String) -> Unit,
     onCommit: () -> Unit,
+    onSkip: () -> Unit,
     onClear: () -> Unit,
 ) {
     Column(
@@ -93,7 +101,12 @@ private fun WeightForm(
             },
             isError = state.text.isNotEmpty() && !state.valid,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+            keyboardActions = KeyboardActions(onDone = { onCommit() }),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(32.dp))
@@ -104,7 +117,7 @@ private fun WeightForm(
         ) {
             Text(stringResource(R.string.weight_continue))
         }
-        if (state.text.isNotEmpty()) {
+        if (state.text.isNotEmpty() || state.hasWeight) {
             Spacer(Modifier.height(8.dp))
             TextButton(
                 onClick = onClear,
@@ -112,6 +125,19 @@ private fun WeightForm(
             ) {
                 Text(stringResource(R.string.weight_clear))
             }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = onSkip,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.weight_skip))
+            }
+            Text(
+                stringResource(R.string.weight_skip_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -131,7 +157,14 @@ private fun WeightClearDialog(
         title = { Text(stringResource(R.string.weight_clear_title)) },
         text = { Text(stringResource(R.string.weight_clear_body)) },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            Button(
+                onClick = onConfirm,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+            ) {
                 Text(stringResource(R.string.weight_clear_confirm))
             }
         },

@@ -30,6 +30,14 @@
     <string name="archive_not_found">Препарат не найден</string>
     <string name="archive_builtin">Встроенный препарат нельзя восстановить</string>
     <string name="archive_restore_failed">Не удалось восстановить препарат</string>
+    <string name="archive_delete_permanently">Удалить навсегда</string>
+    <string name="archive_deleting">Удаление…</string>
+    <string name="archive_deleted">Препарат удалён навсегда</string>
+    <string name="archive_delete_failed">Не удалось удалить препарат</string>
+    <string name="archive_delete_not_archived">Препарат не находится в архиве</string>
+    <string name="archive_delete_builtin">Встроенный препарат нельзя удалить</string>
+    <string name="archive_delete_confirm_title">Удалить препарат навсегда?</string>
+    <string name="archive_delete_confirm_body">Препарат, его схемы, пресеты и связи с папками будут удалены без возможности восстановления.</string>
     <string name="drug_archived_snackbar">Препарат архивирован</string>
     <string name="undo">Отменить</string>
     <string name="archive_undone">Архивирование отменено</string>
@@ -41,18 +49,20 @@
 
     <!-- weight -->
     <string name="weight_title">Вес пациента</string>
-    <string name="weight_subtitle">Укажите вес пациента — он действует до перехода к другому препарату</string>
+    <string name="weight_subtitle">Укажите вес пациента — он действует для всех препаратов в текущей сессии</string>
     <string name="weight_label">Вес, кг</string>
     <string name="edit_weight">Изменить вес</string>
     <string name="weight_button_value">%1$s кг</string>
     <string name="weight_hint">например, 70</string>
-    <string name="weight_invalid">Введите корректное число</string>
+    <string name="weight_invalid">Введите вес от 0,3 до 300 кг</string>
     <string name="weight_continue">Продолжить</string>
+    <string name="weight_skip">Продолжить без веса</string>
+    <string name="weight_skip_hint">Для расчёта на кг вес можно указать позже.</string>
     <string name="weight_clear">Очистить вес</string>
     <string name="weight_clear_title">Очистить вес?</string>
-    <string name="weight_clear_body">Сохранённый вес будет удалён. Для расчёта на кг потребуется указать вес заново.</string>
+    <string name="weight_clear_body">Текущий вес будет очищен. Для расчёта на кг потребуется указать его заново.</string>
     <string name="weight_clear_confirm">Очистить</string>
-    <string name="weight_note">Вес не сохраняется на устройстве.</string>
+    <string name="weight_note">Вес хранится только в памяти до закрытия приложения.</string>
 
     <!-- catalog -->
     <string name="catalog_title">Препараты</string>

@@ -10,6 +10,7 @@ import com.drwho174.infusioncalc.domain.model.DoseScheme
 import com.drwho174.infusioncalc.domain.model.Drug
 import com.drwho174.infusioncalc.domain.repository.ArchiveResult
 import com.drwho174.infusioncalc.domain.repository.EditionSaveResult
+import com.drwho174.infusioncalc.domain.repository.PermanentDeleteResult
 import com.drwho174.infusioncalc.engine.AmountUnit
 import com.drwho174.infusioncalc.engine.TimeBase
 import kotlinx.coroutines.flow.first
@@ -18,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -57,8 +59,39 @@ class DrugArchiveTest {
 
             assertEquals(ArchiveResult.BuiltIn, repository.archive(builtIn.id))
             assertEquals(ArchiveResult.BuiltIn, repository.delete(builtIn.id))
+            assertEquals(PermanentDeleteResult.BuiltIn, repository.deletePermanently(builtIn.id))
             assertFalse(repository.getDrug(builtIn.id)!!.archived)
             assertEquals(1, repository.observeDrugs().first().size)
+        }
+
+    @Test
+    fun `permanently deleting archived drug removes details and folder links`() =
+        runBlocking {
+            val user = userDrug()
+            repository.save(user)
+            db.folderDao().insertFolder(
+                FolderEntity(id = "f1", name = "ОРИТ", nameLower = "орит", createdAt = 1),
+            )
+            db.folderDao().setDrugFolders(user.id, setOf("f1"))
+            repository.archive(user.id)
+
+            assertEquals(PermanentDeleteResult.Deleted, repository.deletePermanently(user.id))
+
+            assertNull(repository.getDrug(user.id))
+            assertTrue(repository.getArchivedDrugs().isEmpty())
+            assertTrue(repository.getAllDrugsIncludingArchived().isEmpty())
+            assertTrue(db.folderDao().folderIds(user.id).isEmpty())
+        }
+
+    @Test
+    fun `permanent delete requires an archived drug`() =
+        runBlocking {
+            val user = userDrug()
+            repository.save(user)
+
+            assertEquals(PermanentDeleteResult.NotArchived, repository.deletePermanently(user.id))
+            assertNotNull(repository.getDrug(user.id))
+            assertEquals(PermanentDeleteResult.NotFound, repository.deletePermanently("missing"))
         }
 
     @Test

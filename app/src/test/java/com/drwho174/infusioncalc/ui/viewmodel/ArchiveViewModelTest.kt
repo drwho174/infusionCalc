@@ -329,5 +329,67 @@ class ArchiveViewModelTest {
             assertNull(withTimeoutOrNull(100) { viewModel.feedback.first() })
         }
 
+    @Test
+    fun `permanent delete success removes archived drug`() =
+        runTest(dispatcher) {
+            val viewModel = ArchiveViewModel(FakeDrugRepository(listOf(archived("a"))))
+            advanceUntilIdle()
+
+            viewModel.deletePermanently("a")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveDeleteFeedback.Deleted, viewModel.deleteFeedback.first())
+            assertTrue(viewModel.deletingIds.value.isEmpty())
+            assertTrue(viewModel.state.value is ArchiveUiState.Empty)
+        }
+
+    @Test
+    fun `permanent delete of active drug is not archived`() =
+        runTest(dispatcher) {
+            val viewModel =
+                ArchiveViewModel(FakeDrugRepository(listOf(Drug(id = "a", nameRu = "Активный"))))
+            advanceUntilIdle()
+
+            viewModel.deletePermanently("a")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveDeleteFeedback.NotArchived, viewModel.deleteFeedback.first())
+        }
+
+    @Test
+    fun `permanent delete missing and built-in are distinct`() =
+        runTest(dispatcher) {
+            val repository =
+                FakeDrugRepository(
+                    listOf(Drug(id = "b", nameRu = "Встроенный", isBuiltIn = true)),
+                )
+            val viewModel = ArchiveViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.deletePermanently("missing")
+            advanceUntilIdle()
+            assertEquals(ArchiveDeleteFeedback.NotFound, viewModel.deleteFeedback.first())
+
+            viewModel.deletePermanently("b")
+            advanceUntilIdle()
+            assertEquals(ArchiveDeleteFeedback.BuiltIn, viewModel.deleteFeedback.first())
+        }
+
+    @Test
+    fun `permanent delete failure is reported and clears in-flight id`() =
+        runTest(dispatcher) {
+            val repository = FakeDrugRepository(listOf(archived("a")))
+            repository.permanentDeleteFailure = IllegalStateException("db failure")
+            val viewModel = ArchiveViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.deletePermanently("a")
+            advanceUntilIdle()
+
+            assertEquals(ArchiveDeleteFeedback.Failed, viewModel.deleteFeedback.first())
+            assertTrue(viewModel.deletingIds.value.isEmpty())
+            assertTrue(viewModel.state.value is ArchiveUiState.Success)
+        }
+
     private fun archived(id: String) = Drug(id = id, nameRu = "Архивный $id", archived = true)
 }
