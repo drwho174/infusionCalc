@@ -39,7 +39,8 @@ class CalculatorDosePickerUiTest {
     fun `rate picker changes dose and keeps RATE source`() {
         val viewModel = show(rate = "15")
 
-        selectWheel(place = 1, index = 1)
+        // Дробные колёса растут вверх: индекс 9 соответствует значению 1.
+        selectWheel(place = 1, index = 9)
 
         assertEquals(InputSource.RATE, viewModel.state.value.source)
         assertEquals(0, BigDecimal("1.1").compareTo(viewModel.state.value.doseValue))

@@ -62,6 +62,7 @@ import com.drwho174.infusioncalc.engine.HardLimitStatus
 import com.drwho174.infusioncalc.ui.components.ConcentrationPresetDialog
 import com.drwho174.infusioncalc.ui.components.DoseDigitPicker
 import com.drwho174.infusioncalc.ui.components.FolderNameField
+import com.drwho174.infusioncalc.ui.components.PickerCellGradient
 import com.drwho174.infusioncalc.ui.display
 import com.drwho174.infusioncalc.ui.displayLabel
 import com.drwho174.infusioncalc.ui.isEnglishUi
@@ -72,6 +73,7 @@ import com.drwho174.infusioncalc.ui.viewmodel.InputSource
 import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList")
 @Composable
 fun CalculatorScreen(
     viewModel: CalculatorViewModel,
@@ -79,6 +81,7 @@ fun CalculatorScreen(
     onEditDrug: () -> Unit,
     onEditionCreated: (String) -> Unit = {},
     onArchived: (Drug) -> Unit = { onBack() },
+    cellGradient: PickerCellGradient = PickerCellGradient.MEDIUM,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -94,6 +97,7 @@ fun CalculatorScreen(
         onEditDrug = onEditDrug,
         onEditionCreated = onEditionCreated,
         onArchived = onArchived,
+        cellGradient = cellGradient,
     )
 }
 
@@ -107,6 +111,7 @@ private fun CalculatorContent(
     onEditDrug: () -> Unit,
     onEditionCreated: (String) -> Unit,
     onArchived: (Drug) -> Unit,
+    cellGradient: PickerCellGradient,
 ) {
     val drug = state.drug ?: return
     var showFolders by remember { mutableStateOf(false) }
@@ -338,6 +343,7 @@ private fun CalculatorContent(
                                 state.source == InputSource.DOSE
                         },
                 onSelect = viewModel::selectDoseAtPlace,
+                cellGradient = cellGradient,
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(

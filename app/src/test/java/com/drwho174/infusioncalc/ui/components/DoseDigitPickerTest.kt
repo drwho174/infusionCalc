@@ -3,6 +3,7 @@ package com.drwho174.infusioncalc.ui.components
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import com.drwho174.infusioncalc.ui.theme.InfusionCalcTheme
@@ -27,6 +29,7 @@ import java.math.BigDecimal
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
+@Suppress("LargeClass")
 class DoseDigitPickerTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -81,11 +84,12 @@ class DoseDigitPickerTest {
             }
         }
 
-        composeRule.onNodeWithTag("dose_wheel_1").performScrollToIndex(9)
+        // Индекс 1 соответствует значению 9: дробные колёса растут вверх, как целая часть.
+        composeRule.onNodeWithTag("dose_wheel_1").performScrollToIndex(1)
         composeRule.waitUntil(5_000) { calls.any { it == 1 to 9L } }
-        composeRule.onNodeWithTag("dose_wheel_2").performScrollToIndex(8)
+        composeRule.onNodeWithTag("dose_wheel_2").performScrollToIndex(2)
         composeRule.waitUntil(5_000) { calls.any { it == 2 to 8L } }
-        composeRule.onNodeWithTag("dose_wheel_3").performScrollToIndex(7)
+        composeRule.onNodeWithTag("dose_wheel_3").performScrollToIndex(3)
         composeRule.waitUntil(5_000) { calls.any { it == 3 to 7L } }
 
         assertEquals(1 to 9L, calls.first { it.first == 1 })
@@ -208,6 +212,7 @@ class DoseDigitPickerTest {
 
         composeRule.onNodeWithTag("dose_wheel_1").performTouchInput { swipeUp() }
         composeRule.waitUntil(5_000) { selectedPlace == 1 }
+        composeRule.waitForIdle()
         assertDigits(value.toPlainString().split('.')[0], selectedValue.toString(), "4", "5")
     }
 
@@ -338,6 +343,7 @@ class DoseDigitPickerTest {
 
         composeRule.onNodeWithTag("dose_wheel_0").performTouchInput { swipeUp() }
         composeRule.waitUntil(5_000) { calls > 0 }
+        composeRule.waitForIdle()
 
         assertTrue(lastSelected < 10001L)
         composeRule
@@ -496,6 +502,90 @@ class DoseDigitPickerTest {
     }
 
     @Test
+    fun `fractional wheel displays larger values above smaller values`() {
+        composeRule.setContent {
+            InfusionCalcTheme {
+                DoseDigitPicker(value = BigDecimal("12.345"), onSelect = { _, _ -> })
+            }
+        }
+
+        val selected =
+            composeRule
+                .onNodeWithTag("dose_wheel_1_selected")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val larger =
+            composeRule
+                .onNodeWithTag("dose_wheel_1_item_4")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val smaller =
+            composeRule
+                .onNodeWithTag("dose_wheel_1_item_2")
+                .fetchSemanticsNode()
+                .boundsInRoot
+
+        assertTrue(larger.top < selected.top)
+        assertTrue(smaller.top > selected.top)
+    }
+
+    @Test
+    fun `short swipe selects a controlled neighboring value`() {
+        var value by mutableStateOf(BigDecimal("50.000"))
+        var selectedValue = -1L
+        composeRule.setContent {
+            InfusionCalcTheme {
+                DoseDigitPicker(
+                    value = value,
+                    onSelect = { place, selected ->
+                        selectedValue = selected
+                        value = valueAtPlace(value, place, selected)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dose_wheel_0").performTouchInput {
+            swipe(
+                start = Offset(center.x, center.y - height / 5f),
+                end = Offset(center.x, center.y + height / 5f),
+                durationMillis = 200,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected a controlled neighboring value, got $selectedValue",
+            selectedValue in 51L..54L,
+        )
+    }
+
+    @Test
+    fun `fast swipe does not move whole wheel uncontrollably`() {
+        var value by mutableStateOf(BigDecimal("50.000"))
+        var selectedValue = -1L
+        composeRule.setContent {
+            InfusionCalcTheme {
+                DoseDigitPicker(
+                    value = value,
+                    onSelect = { place, selected ->
+                        selectedValue = selected
+                        value = valueAtPlace(value, place, selected)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dose_wheel_0").performTouchInput { swipeDown(durationMillis = 50) }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Fast swipe moved too far: $selectedValue",
+            selectedValue in 50L..58L,
+        )
+    }
+
+    @Test
     fun `fractional wheel wraps from nine to zero`() {
         var value by mutableStateOf(BigDecimal("12.349"))
         var selectedValue = -1L
@@ -602,6 +692,28 @@ class DoseDigitPickerTest {
         val viewportCenter = (viewport.top + viewport.bottom) / 2
         val selectedCenter = (selected.top + selected.bottom) / 2
         assertEquals(viewportCenter, selectedCenter, 2f)
+    }
+
+    @Test
+    fun `swipe reports intermediate selections before settling`() {
+        var value by mutableStateOf(BigDecimal("12.345"))
+        val selectedValues = mutableListOf<Long>()
+        composeRule.setContent {
+            InfusionCalcTheme {
+                DoseDigitPicker(
+                    value = value,
+                    onSelect = { place, selected ->
+                        selectedValues += selected
+                        value = valueAtPlace(value, place, selected)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dose_wheel_1").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected intermediate selections, got $selectedValues", selectedValues.distinct().size >= 2)
     }
 
     private fun valueAtPlace(

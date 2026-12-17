@@ -1,8 +1,18 @@
+@file:Suppress("TooManyFunctions")
+
 package com.drwho174.infusioncalc.ui.components
 
+import android.graphics.ComposeShader
+import android.graphics.LinearGradient
+import android.graphics.PorterDuff
+import android.graphics.Shader
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,8 +24,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,11 +38,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,16 +70,55 @@ private const val DIGIT_MODULUS = 10
 private const val WHEEL_VISIBLE_ITEMS = 5
 private const val DOSE_FRACTION_PLACES = 3
 private const val WHOLE_WHEEL_WEIGHT = 1.7f
-private const val SELECTED_WHEEL_ALPHA = 0.55f
+private const val NARROW_CELL_CENTER_ALPHA = 0.50f
+private const val MEDIUM_CELL_CENTER_ALPHA = 0.82f
+private const val WIDE_CELL_CENTER_ALPHA = 0.95f
+private const val CELL_GRADIENT_CENTER_STOP = 0.5f
+private const val WHEEL_FLING_SPEED_FACTOR = 0.05f
 private const val NEIGHBOR_BASE_ALPHA = 0.58f
 private const val NEIGHBOR_MAX_ALPHA_STEP = 0.08f
 private const val NEIGHBOR_MIN_ALPHA = 0.28f
+private val WHEEL_MAX_FLING_VELOCITY = 500.dp
 private const val WHEEL_EDGE_ITEM_COUNT = 2
 private const val WHEEL_FADE_START = 0.18f
 private const val WHEEL_FADE_END = 0.82f
 
 private val rowHeight = 38.dp
 private val wheelHeight = rowHeight * WHEEL_VISIBLE_ITEMS
+
+/** Ширина радиального градиента прозрачности на ячейке выбранной цифры. */
+enum class PickerCellGradient {
+    NARROW,
+    MEDIUM,
+    WIDE,
+}
+
+@Composable
+private fun rememberPickerFlingBehavior(listState: LazyListState): FlingBehavior {
+    val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState) as TargetedFlingBehavior
+    val maxVelocity = with(LocalDensity.current) { WHEEL_MAX_FLING_VELOCITY.toPx() }
+    return remember(snapBehavior, maxVelocity) {
+        ScaledFlingBehavior(
+            delegate = snapBehavior,
+            speedFactor = WHEEL_FLING_SPEED_FACTOR,
+            maxVelocity = maxVelocity,
+        )
+    }
+}
+
+private class ScaledFlingBehavior(
+    private val delegate: TargetedFlingBehavior,
+    private val speedFactor: Float,
+    private val maxVelocity: Float,
+) : TargetedFlingBehavior {
+    override suspend fun ScrollScope.performFling(
+        initialVelocity: Float,
+        snapToItem: (Float) -> Unit,
+    ): Float {
+        val velocity = initialVelocity.coerceIn(-maxVelocity, maxVelocity) * speedFactor
+        return with(delegate) { performFling(velocity, snapToItem) }
+    }
+}
 
 private data class DoseDigits(
     val whole: String,
@@ -85,6 +139,7 @@ fun DoseDigitPicker(
     value: BigDecimal?,
     onSelect: (place: Int, value: Long) -> Unit,
     modifier: Modifier = Modifier,
+    cellGradient: PickerCellGradient = PickerCellGradient.MEDIUM,
 ) {
     val safeValue = value?.takeIf { it.signum() >= 0 }
     val digits = doseDigits(safeValue)
@@ -96,60 +151,90 @@ fun DoseDigitPicker(
             modifier = Modifier.padding(bottom = 4.dp),
         )
         if (safeValue == null) {
-            UnavailableDoseWheels(decimalSeparator)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                UnavailableDoseWheels(decimalSeparator)
+                WheelSelectionLines(Modifier.matchParentSize())
+            }
         } else {
             val wholeValue = digits.whole.toLongOrNull()
             val wholeWindow = wholeValue?.let { remember(it) { wholeWindow(it) } }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (wholeValue == null || wholeWindow == null) {
-                    StaticWholeWheel(
-                        whole = digits.whole,
-                        label = stringResource(R.string.dose_whole),
-                        modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
-                    )
-                } else {
-                    Wheel(
-                        values = wholeWindow,
-                        selected = wholeValue,
-                        onSelect = { onSelect(0, it) },
-                        label = stringResource(R.string.dose_whole),
-                        place = 0,
-                        descending = true,
-                        modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
-                    )
-                }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (wholeValue == null || wholeWindow == null) {
+                        StaticWholeWheel(
+                            whole = digits.whole,
+                            label = stringResource(R.string.dose_whole),
+                            modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
+                        )
+                    } else {
+                        Wheel(
+                            values = wholeWindow,
+                            selected = wholeValue,
+                            onSelect = { onSelect(0, it) },
+                            label = stringResource(R.string.dose_whole),
+                            place = 0,
+                            descending = true,
+                            cellGradient = cellGradient,
+                            modifier = Modifier.weight(WHOLE_WHEEL_WEIGHT),
+                        )
+                    }
 
-                Text(
-                    text = decimalSeparator,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 1.dp)
-                            .testTag("dose_decimal_separator"),
-                )
-                digits.fractions.forEachIndexed { index, digit ->
-                    val place = index + 1
-                    CyclicFractionWheel(
-                        selected = digit.toLong(),
-                        onSelect = { onSelect(place, it) },
-                        label =
-                            stringResource(
-                                when (place) {
-                                    1 -> R.string.dose_tenths
-                                    2 -> R.string.dose_hundredths
-                                    else -> R.string.dose_thousandths
-                                },
-                            ),
-                        place = place,
-                        modifier = Modifier.weight(1f),
+                    Text(
+                        text = decimalSeparator,
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 1.dp)
+                                .testTag("dose_decimal_separator"),
                     )
+                    digits.fractions.forEachIndexed { index, digit ->
+                        val place = index + 1
+                        CyclicFractionWheel(
+                            selected = digit.toLong(),
+                            onSelect = { onSelect(place, it) },
+                            cellGradient = cellGradient,
+                            label =
+                                stringResource(
+                                    when (place) {
+                                        1 -> R.string.dose_tenths
+                                        2 -> R.string.dose_hundredths
+                                        else -> R.string.dose_thousandths
+                                    },
+                                ),
+                            place = place,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
+                WheelSelectionLines(Modifier.matchParentSize())
             }
         }
+    }
+}
+
+/** Две линии вокруг выбранной строки, как у NumberPicker, на всю ширину ряда барабанов. */
+@Composable
+private fun WheelSelectionLines(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier = modifier) {
+        val topY = rowHeight.toPx() * WHEEL_EDGE_ITEM_COUNT
+        val bottomY = topY + rowHeight.toPx()
+        drawLine(
+            color = color,
+            start = Offset(0f, topY),
+            end = Offset(size.width, topY),
+            strokeWidth = 1.dp.toPx(),
+        )
+        drawLine(
+            color = color,
+            start = Offset(0f, bottomY),
+            end = Offset(size.width, bottomY),
+            strokeWidth = 1.dp.toPx(),
+        )
     }
 }
 
@@ -225,6 +310,53 @@ private fun StaticWholeWheel(
     }
 }
 
+@Composable
+private fun selectedCellBrush(variant: PickerCellGradient): Brush {
+    val colors = MaterialTheme.colorScheme
+    val centerAlpha =
+        when (variant) {
+            PickerCellGradient.NARROW -> NARROW_CELL_CENTER_ALPHA
+            PickerCellGradient.MEDIUM -> MEDIUM_CELL_CENTER_ALPHA
+            PickerCellGradient.WIDE -> WIDE_CELL_CENTER_ALPHA
+        }
+    return RectFadeBrush(colors.secondaryContainer, centerAlpha)
+}
+
+/**
+ * Прямоугольный градиент прозрачности: альфа убывает от центра к каждой
+ * стороне ячейки. Два линейных градиента перемножаются через DST_IN.
+ */
+private class RectFadeBrush(
+    private val color: Color,
+    private val centerAlpha: Float,
+) : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val center = color.copy(alpha = centerAlpha).toArgb()
+        val edge = Color.Transparent.toArgb()
+        val horizontal =
+            LinearGradient(
+                0f,
+                0f,
+                size.width,
+                0f,
+                intArrayOf(edge, center, edge),
+                floatArrayOf(0f, CELL_GRADIENT_CENTER_STOP, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        val vertical =
+            LinearGradient(
+                0f,
+                0f,
+                0f,
+                size.height,
+                intArrayOf(edge, center, edge),
+                floatArrayOf(0f, CELL_GRADIENT_CENTER_STOP, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        return ComposeShader(horizontal, vertical, PorterDuff.Mode.DST_IN)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
@@ -234,6 +366,7 @@ private fun Wheel(
     onSelect: (Long) -> Unit,
     label: String,
     place: Int,
+    cellGradient: PickerCellGradient,
     descending: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -247,7 +380,7 @@ private fun Wheel(
             (selected - start).coerceIn(0L, (count - 1).toLong()).toInt()
         }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
-    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val flingBehavior = rememberPickerFlingBehavior(listState)
     val density = LocalDensity.current
     val centeredOffset =
         with(density) {
@@ -260,24 +393,25 @@ private fun Wheel(
     LaunchedEffect(selected, start, values.last, descending) {
         // Внешнее значение всегда авторитетно. Программная прокрутка не
         // должна попадать в onSelect; после неё ждём остановки списка.
-        programmaticSync = true
         lastNotified = selected
-        if (
-            listState.firstVisibleItemIndex != selectedIndex ||
-            listState.firstVisibleItemScrollOffset != centeredOffset
-        ) {
-            listState.scrollToItem(selectedIndex, centeredOffset)
+        if (!listState.isScrollInProgress) {
+            programmaticSync = true
+            try {
+                if (
+                    listState.firstVisibleItemIndex != selectedIndex ||
+                    listState.firstVisibleItemScrollOffset != centeredOffset
+                ) {
+                    listState.scrollToItem(selectedIndex, centeredOffset)
+                }
+            } finally {
+                programmaticSync = false
+            }
         }
-        programmaticSync = false
     }
 
     LaunchedEffect(listState, start, values.last, descending) {
         snapshotFlow {
-            if (listState.isScrollInProgress) {
-                null
-            } else {
-                listState.layoutInfo.centerItemIndex()
-            }
+            listState.layoutInfo.centerItemIndex()
         }.collect { centerIndex ->
             if (!programmaticSync && centerIndex != null) {
                 val value =
@@ -326,16 +460,16 @@ private fun Wheel(
                 val isSelected = itemValue == selected
                 val selectedBackground =
                     if (isSelected) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = SELECTED_WHEEL_ALPHA)
+                        selectedCellBrush(cellGradient)
                     } else {
-                        Color.Transparent
+                        SolidColor(Color.Transparent)
                     }
                 val itemModifier =
                     Modifier
                         .fillMaxWidth()
                         .height(rowHeight)
                         .clickable { selectValue(itemValue) }
-                        .background(selectedBackground, RoundedCornerShape(8.dp))
+                        .background(selectedBackground)
                         .testTag(
                             if (isSelected) {
                                 "dose_wheel_${place}_selected"
@@ -383,19 +517,21 @@ private fun Wheel(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 private fun CyclicFractionWheel(
     selected: Long,
     onSelect: (Long) -> Unit,
     label: String,
     place: Int,
+    cellGradient: PickerCellGradient,
     modifier: Modifier = Modifier,
 ) {
     val middle = Int.MAX_VALUE / 2
-    val initialIndex = middle - Math.floorMod(middle, DIGIT_MODULUS) + selected.toInt()
+    val selectedOffset = Math.floorMod(-selected.toInt(), DIGIT_MODULUS)
+    val initialIndex = middle - Math.floorMod(middle, DIGIT_MODULUS) + selectedOffset
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val flingBehavior = rememberPickerFlingBehavior(listState)
     val density = LocalDensity.current
     val centeredOffset =
         with(density) {
@@ -406,32 +542,33 @@ private fun CyclicFractionWheel(
     var lastNotified by remember { mutableStateOf(selected) }
 
     LaunchedEffect(selected) {
-        programmaticSync = true
         lastNotified = selected
-        val currentIndex = listState.firstVisibleItemIndex
-        val currentDigit = Math.floorMod(currentIndex, DIGIT_MODULUS)
-        val forward = Math.floorMod(selected.toInt() - currentDigit, DIGIT_MODULUS)
-        val delta = if (forward <= DIGIT_MODULUS / 2) forward else forward - DIGIT_MODULUS
-        val targetIndex = (currentIndex + delta).coerceIn(0, Int.MAX_VALUE - 1)
-        if (
-            listState.firstVisibleItemIndex != targetIndex ||
-            listState.firstVisibleItemScrollOffset != centeredOffset
-        ) {
-            listState.scrollToItem(targetIndex, centeredOffset)
+        if (!listState.isScrollInProgress) {
+            programmaticSync = true
+            try {
+                val currentIndex = listState.firstVisibleItemIndex
+                val currentDigit = Math.floorMod(-currentIndex, DIGIT_MODULUS)
+                val forward = Math.floorMod(selected.toInt() - currentDigit, DIGIT_MODULUS)
+                val delta = if (forward <= DIGIT_MODULUS / 2) forward else forward - DIGIT_MODULUS
+                val targetIndex = (currentIndex - delta).coerceIn(0, Int.MAX_VALUE - 1)
+                if (
+                    listState.firstVisibleItemIndex != targetIndex ||
+                    listState.firstVisibleItemScrollOffset != centeredOffset
+                ) {
+                    listState.scrollToItem(targetIndex, centeredOffset)
+                }
+            } finally {
+                programmaticSync = false
+            }
         }
-        programmaticSync = false
     }
 
     LaunchedEffect(listState) {
         snapshotFlow {
-            if (listState.isScrollInProgress) {
-                null
-            } else {
-                listState.layoutInfo.centerItemIndex()
-            }
+            listState.layoutInfo.centerItemIndex()
         }.collect { centerIndex ->
             if (!programmaticSync && centerIndex != null) {
-                val value = Math.floorMod(centerIndex, DIGIT_MODULUS).toLong()
+                val value = Math.floorMod(-centerIndex, DIGIT_MODULUS).toLong()
                 if (value != lastNotified) {
                     lastNotified = value
                     onSelect(value)
@@ -468,20 +605,20 @@ private fun CyclicFractionWheel(
                     .fadingWheelEdges(),
         ) {
             items(count = Int.MAX_VALUE) { index ->
-                val itemValue = Math.floorMod(index, DIGIT_MODULUS).toLong()
+                val itemValue = Math.floorMod(-index, DIGIT_MODULUS).toLong()
                 val isSelected = itemValue == selected
                 val selectedBackground =
                     if (isSelected) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = SELECTED_WHEEL_ALPHA)
+                        selectedCellBrush(cellGradient)
                     } else {
-                        Color.Transparent
+                        SolidColor(Color.Transparent)
                     }
                 val itemModifier =
                     Modifier
                         .fillMaxWidth()
                         .height(rowHeight)
                         .clickable { selectValue(itemValue) }
-                        .background(selectedBackground, RoundedCornerShape(8.dp))
+                        .background(selectedBackground)
                         .testTag(
                             if (isSelected) {
                                 "dose_wheel_${place}_selected"
@@ -563,7 +700,9 @@ private fun wholeWindow(selected: Long): LongRange {
             (selected - WHOLE_WHEEL_RADIUS).coerceAtLeast(0L)
         }
     val end =
-        if (selected > Long.MAX_VALUE - WHOLE_WHEEL_RADIUS) {
+        if (selected <= WHOLE_FULL_RANGE_LIMIT) {
+            WHOLE_FULL_RANGE_LIMIT + WHOLE_WHEEL_RADIUS
+        } else if (selected > Long.MAX_VALUE - WHOLE_WHEEL_RADIUS) {
             Long.MAX_VALUE
         } else {
             selected + WHOLE_WHEEL_RADIUS
