@@ -2,10 +2,14 @@
 
 package com.drwho174.infusioncalc.ui.components
 
+import android.content.Context
 import android.graphics.ComposeShader
 import android.graphics.LinearGradient
 import android.graphics.PorterDuff
 import android.graphics.Shader
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -48,7 +52,10 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -82,6 +89,7 @@ private val WHEEL_MAX_FLING_VELOCITY = 500.dp
 private const val WHEEL_EDGE_ITEM_COUNT = 2
 private const val WHEEL_FADE_START = 0.18f
 private const val WHEEL_FADE_END = 0.82f
+private const val WHEEL_CLICK_DURATION_MS = 15L
 
 private val rowHeight = 38.dp
 private val wheelHeight = rowHeight * WHEEL_VISIBLE_ITEMS
@@ -117,6 +125,46 @@ private class ScaledFlingBehavior(
     ): Float {
         val velocity = initialVelocity.coerceIn(-maxVelocity, maxVelocity) * speedFactor
         return with(delegate) { performFling(velocity, snapToItem) }
+    }
+}
+
+@Composable
+private fun rememberWheelHaptic(): () -> Unit {
+    val context = LocalContext.current
+    val fallback = LocalHapticFeedback.current
+    return remember(context, fallback) {
+        val vibrator = clickVibrator(context.applicationContext)
+        val click = {
+            if (vibrator != null && vibrator.hasVibrator()) {
+                vibrateWheelClick(vibrator)
+            } else {
+                fallback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+            }
+        }
+        click
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun clickVibrator(context: Context): Vibrator? = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+
+private fun vibrateWheelClick(vibrator: Vibrator) {
+    when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+            vibrator.vibrate(
+                VibrationEffect.createOneShot(
+                    WHEEL_CLICK_DURATION_MS,
+                    VibrationEffect.DEFAULT_AMPLITUDE,
+                ),
+            )
+
+        else -> {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(WHEEL_CLICK_DURATION_MS)
+        }
     }
 }
 
@@ -381,6 +429,7 @@ private fun Wheel(
         }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
     val flingBehavior = rememberPickerFlingBehavior(listState)
+    val wheelHaptic = rememberWheelHaptic()
     val density = LocalDensity.current
     val centeredOffset =
         with(density) {
@@ -422,6 +471,7 @@ private fun Wheel(
                     }
                 if (value != lastNotified) {
                     lastNotified = value
+                    wheelHaptic()
                     onSelect(value)
                 }
             }
@@ -532,6 +582,7 @@ private fun CyclicFractionWheel(
     val initialIndex = middle - Math.floorMod(middle, DIGIT_MODULUS) + selectedOffset
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val flingBehavior = rememberPickerFlingBehavior(listState)
+    val wheelHaptic = rememberWheelHaptic()
     val density = LocalDensity.current
     val centeredOffset =
         with(density) {
@@ -571,6 +622,7 @@ private fun CyclicFractionWheel(
                 val value = Math.floorMod(-centerIndex, DIGIT_MODULUS).toLong()
                 if (value != lastNotified) {
                     lastNotified = value
+                    wheelHaptic()
                     onSelect(value)
                 }
             }
