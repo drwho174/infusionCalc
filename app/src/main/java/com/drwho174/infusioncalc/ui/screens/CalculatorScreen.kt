@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -219,59 +220,52 @@ private fun CalculatorContent(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                     ),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("result_card"),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.result_label), style = MaterialTheme.typography.labelMedium)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = state.displayResult ?: "—",
-                            style = MaterialTheme.typography.displaySmall,
-                        )
-                        Text(
-                            text = " $resultUnit",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                    Text(
-                        text =
-                            when {
-                                state.unitMismatch -> stringResource(R.string.status_unit_mismatch)
-                                state.concentration == null -> stringResource(R.string.status_no_concentration)
-                                state.resultValue == null -> stringResource(R.string.status_enter)
-                                state.aboveRange -> stringResource(R.string.status_above)
-                                state.belowRange -> stringResource(R.string.status_below)
-                                doseMin == null && doseMax == null -> stringResource(R.string.status_no_range)
-                                else -> stringResource(R.string.status_in_range)
-                            },
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    preset?.let {
-                        Text(it.displayLabel(), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            if (state.aboveRange) {
-                Spacer(Modifier.height(12.dp))
-                Card(
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            stringResource(R.string.warning_above_title),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(rangeText, style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            stringResource(R.string.warning_check),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                    Column(modifier = Modifier.weight(2f)) {
+                        Text(stringResource(R.string.result_label), style = MaterialTheme.typography.labelMedium)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = state.displayResult ?: "—",
+                                style = MaterialTheme.typography.displaySmall,
+                            )
+                            Text(
+                                text = " $resultUnit",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
+                        if (state.aboveRange) {
+                            Spacer(Modifier.height(20.dp))
+                        } else {
+                            Text(
+                                text =
+                                    when {
+                                        state.unitMismatch -> stringResource(R.string.status_unit_mismatch)
+                                        state.concentration == null -> stringResource(R.string.status_no_concentration)
+                                        state.resultValue == null -> stringResource(R.string.status_enter)
+                                        state.belowRange -> stringResource(R.string.status_below)
+                                        doseMin == null && doseMax == null -> stringResource(R.string.status_no_range)
+                                        else -> stringResource(R.string.status_in_range)
+                                    },
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        preset?.let {
+                            Text(it.displayLabel(), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        if (state.aboveRange) {
+                            ResultRangeBadge()
+                        }
                     }
                 }
             }
@@ -509,6 +503,22 @@ private fun CalculatorContent(
                     onEditionCreated = onEditionCreated,
                 )
             },
+        )
+    }
+}
+
+@Composable
+private fun ResultRangeBadge() {
+    Surface(
+        modifier = Modifier.testTag("result_range_badge"),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(
+            text = stringResource(R.string.status_above),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }

@@ -107,8 +107,6 @@
     <string name="status_below">below range</string>
     <string name="status_no_range">range not set</string>
     <string name="status_in_range">in range</string>
-    <string name="warning_above_title">Dose is above the listed range</string>
-    <string name="warning_check">Check units, weight and concentration</string>
     <string name="concentration">Concentration</string>
     <string name="dose">Dose</string>
     <string name="rate">Infusion rate</string>

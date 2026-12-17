@@ -107,8 +107,6 @@
     <string name="status_below">ниже диапазона</string>
     <string name="status_no_range">диапазон не задан</string>
     <string name="status_in_range">в диапазоне</string>
-    <string name="warning_above_title">Доза выше указанного диапазона</string>
-    <string name="warning_check">Проверьте единицы, вес и концентрацию</string>
     <string name="concentration">Концентрация</string>
     <string name="dose">Доза</string>
     <string name="rate">Скорость инфузии</string>
